@@ -3,7 +3,7 @@ import { ApiError, api } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useGlassTheme } from '../context/ThemeContext';
 import { useLogisticsHub } from '../hooks/useLogisticsHub';
-import { getTodayInOslo } from '../utils/date';
+import { formatDisplayDate, getTodayInOslo } from '../utils/date';
 import {
   Car,
   DeliveryAssignment,
@@ -31,11 +31,12 @@ import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { Toast } from '../components/ui/Toast';
 import { Button } from '../components/ui/Button';
 import {
+  AlertCircle,
   Building2,
   Car as CarIcon,
-  FileUp,
   MapPin,
   Plus,
+  RefreshCw,
   Route as RouteIcon,
   ShieldCheck,
   Users,
@@ -81,6 +82,10 @@ export const AdminDashboard: React.FC = () => {
   const [pendingDelete, setPendingDelete] = useState<PendingDeleteState | null>(null);
   const [deletingItem, setDeletingItem] = useState<boolean>(false);
 
+  // Shared Modal Submission State (prevents duplicate submissions & preserves values on error)
+  const [savingEntity, setSavingEntity] = useState<boolean>(false);
+  const [modalError, setModalError] = useState<string | null>(null);
+
   // Kindergarten Modal State
   const [kgModalOpen, setKgModalOpen] = useState(false);
   const [editingKg, setEditingKg] = useState<Kindergarten | null>(null);
@@ -104,7 +109,7 @@ export const AdminDashboard: React.FC = () => {
     password: '',
     contact: '',
     car: '',
-    color: '#276EF1'
+    color: '#2563EB'
   });
 
   // Dispatcher Modal State
@@ -128,7 +133,7 @@ export const AdminDashboard: React.FC = () => {
 
   const showToast = (msg: string) => {
     setStatusToast(msg);
-    setTimeout(() => setStatusToast((cur) => (cur === msg ? null : cur)), 3800);
+    setTimeout(() => setStatusToast((cur) => (cur === msg ? null : cur)), 4000);
   };
 
   const fetchAllData = useCallback(async () => {
@@ -149,7 +154,7 @@ export const AdminDashboard: React.FC = () => {
       setDispatchers(dispData);
       setActionError(null);
     } catch (err: any) {
-      setActionError(err.message || 'Failed to load logistics data');
+      setActionError(err.message || 'Could not load logistics data. Please retry.');
     } finally {
       setLoading(false);
     }
@@ -212,9 +217,22 @@ export const AdminDashboard: React.FC = () => {
       (c) =>
         c.name.toLowerCase().includes(q) ||
         c.numberPlate.toLowerCase().includes(q) ||
-        (c.driverName && c.driverName.toLowerCase().includes(q))
+        (c.driverName && c.driverName.toLowerCase().includes(q)) ||
+        (c.drivers || []).some((d) => d.name.toLowerCase().includes(q))
     );
   }, [cars, searchQuery]);
+
+  const filteredDrivers = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return drivers;
+    return drivers.filter(
+      (d) =>
+        d.name.toLowerCase().includes(q) ||
+        d.email.toLowerCase().includes(q) ||
+        d.contact.toLowerCase().includes(q) ||
+        (d.car && d.car.toLowerCase().includes(q))
+    );
+  }, [drivers, searchQuery]);
 
   const totalStops = assignments.length;
   const noRouteCount = assignments.filter((a) => a.assignmentStatus === 'NoRoute').length;
@@ -234,6 +252,7 @@ export const AdminDashboard: React.FC = () => {
       showToast(`Created route "${name}"`);
     } catch (err: any) {
       setActionError(err.message);
+      throw err;
     }
   };
 
@@ -245,6 +264,7 @@ export const AdminDashboard: React.FC = () => {
       showToast(`Renamed route to "${name}"`);
     } catch (err: any) {
       setActionError(err.message);
+      throw err;
     }
   };
 
@@ -303,8 +323,8 @@ export const AdminDashboard: React.FC = () => {
       const route = routes.find((r) => r.id === routeId);
       showToast(
         driverId
-          ? `Assigned route "${route?.name || ''}" to ${drv?.name || 'driver'} for ${selectedDate}`
-          : `Unassigned driver from route "${route?.name || ''}" for ${selectedDate}`
+          ? `Assigned route "${route?.name || ''}" to ${drv?.name || 'driver'} for ${formatDisplayDate(selectedDate)}`
+          : `Unassigned driver from route "${route?.name || ''}" for ${formatDisplayDate(selectedDate)}`
       );
       return null;
     } catch (err: any) {
@@ -316,7 +336,7 @@ export const AdminDashboard: React.FC = () => {
     }
   };
 
-  // PDF Import Callback
+  // Single-Day Transfer / Permanent Route Move Callback
   const handleTransferDeliveryDriver = async (
     assignmentId: number,
     params: {
@@ -335,7 +355,7 @@ export const AdminDashboard: React.FC = () => {
         );
       } else if (params.targetDriverId) {
         showToast(
-          `Sent "${updated.kindergarten.name}" to ${updated.driverName || 'driver'} for ${selectedDate} only (refreshes next day)`
+          `Assigned "${updated.kindergarten.name}" to ${updated.driverName || 'driver'} for ${formatDisplayDate(selectedDate)} only`
         );
       } else {
         showToast(`Reverted "${updated.kindergarten.name}" back to its route's driver`);
@@ -354,7 +374,7 @@ export const AdminDashboard: React.FC = () => {
     }
     setActiveTab('dispatch');
     showToast(
-      `Imported ${result.importedCount} deliveries for ${result.deliveryDate} (${result.createdKindergartensCount} new kindergartens created)`
+      `Imported ${result.importedCount} ${result.importedCount === 1 ? 'delivery' : 'deliveries'} for ${formatDisplayDate(result.deliveryDate)} (${result.createdKindergartensCount} new ${result.createdKindergartensCount === 1 ? 'kindergarten' : 'kindergartens'})`
     );
   };
 
@@ -391,7 +411,7 @@ export const AdminDashboard: React.FC = () => {
       await api.deliveries.optimize({ driverId, date: selectedDate });
       await fetchAllData();
       const drv = drivers.find((d) => d.id === driverId);
-      showToast(`Optimized route for ${drv?.name || 'driver'} by deadline & GPS!`);
+      showToast(`Optimized stop order for ${drv?.name || 'driver'} by deadline and GPS`);
     } catch (err: any) {
       setActionError(err.message);
     }
@@ -429,13 +449,14 @@ export const AdminDashboard: React.FC = () => {
         orderedAssignmentIds
       });
       await fetchAllData();
-      showToast('Route stop order updated!');
+      showToast('Route stop order updated');
     } catch (err: any) {
       setActionError(err.message);
     }
   };
 
   const handleConfirmRefreshData = async () => {
+    if (refreshingData) return;
     setRefreshingData(true);
     setActionError(null);
     try {
@@ -444,7 +465,7 @@ export const AdminDashboard: React.FC = () => {
       setActiveFilter('ALL');
       await fetchAllData();
       setRefreshConfirmOpen(false);
-      showToast(`Reset route driver assignments & checkmarks for ${selectedDate}.`);
+      showToast(`Reset route driver assignments and delivery checkmarks for ${formatDisplayDate(selectedDate)}.`);
     } catch (err: any) {
       setActionError(err.message || 'Failed to reset assignments');
     } finally {
@@ -454,6 +475,7 @@ export const AdminDashboard: React.FC = () => {
 
   // Kindergarten CRUD Handlers
   const openCreateKg = () => {
+    setModalError(null);
     setEditingKg(null);
     setKgForm({
       name: '',
@@ -469,6 +491,7 @@ export const AdminDashboard: React.FC = () => {
   };
 
   const openEditKg = (kg: Kindergarten) => {
+    setModalError(null);
     setEditingKg(kg);
     setKgForm({
       name: kg.name,
@@ -485,7 +508,9 @@ export const AdminDashboard: React.FC = () => {
 
   const handleSaveKg = async (e: React.FormEvent) => {
     e.preventDefault();
-    setActionError(null);
+    if (savingEntity) return;
+    setSavingEntity(true);
+    setModalError(null);
     try {
       if (editingKg) {
         await api.kindergartens.update(editingKg.id, kgForm);
@@ -497,18 +522,21 @@ export const AdminDashboard: React.FC = () => {
       setKgModalOpen(false);
       await fetchAllData();
     } catch (err: any) {
-      setActionError(err.message);
+      setModalError(err.message || 'Could not save kindergarten. Please verify fields and retry.');
+    } finally {
+      setSavingEntity(false);
     }
   };
 
   // Driver CRUD Handlers
   const openCreateDriver = () => {
+    setModalError(null);
     setEditingDriver(null);
     const nextColor = DRIVER_COLOR_SWATCHES[drivers.length % DRIVER_COLOR_SWATCHES.length];
     setDriverForm({
       name: '',
       email: '',
-      password: 'Driver123!',
+      password: '',
       contact: '+47 ',
       car: 'Unassigned Vehicle',
       color: nextColor
@@ -517,6 +545,7 @@ export const AdminDashboard: React.FC = () => {
   };
 
   const openEditDriver = (drv: Driver) => {
+    setModalError(null);
     setEditingDriver(drv);
     setDriverForm({
       name: drv.name,
@@ -524,14 +553,16 @@ export const AdminDashboard: React.FC = () => {
       password: '',
       contact: drv.contact,
       car: drv.car,
-      color: drv.color || '#276EF1'
+      color: drv.color || '#2563EB'
     });
     setDriverModalOpen(true);
   };
 
   const handleSaveDriver = async (e: React.FormEvent) => {
     e.preventDefault();
-    setActionError(null);
+    if (savingEntity) return;
+    setSavingEntity(true);
+    setModalError(null);
     try {
       if (editingDriver) {
         await api.drivers.update(editingDriver.id, {
@@ -550,18 +581,22 @@ export const AdminDashboard: React.FC = () => {
       setDriverModalOpen(false);
       await fetchAllData();
     } catch (err: any) {
-      setActionError(err.message);
+      setModalError(err.message || 'Could not save driver account.');
+    } finally {
+      setSavingEntity(false);
     }
   };
 
   // Dispatcher CRUD Handlers
   const openCreateDispatcher = () => {
+    setModalError(null);
     setEditingDispatcher(null);
     setDispatcherForm({ name: '', email: '', password: '', contact: '+47 ' });
     setDispatcherModalOpen(true);
   };
 
   const openEditDispatcher = (disp: Dispatcher) => {
+    setModalError(null);
     setEditingDispatcher(disp);
     setDispatcherForm({
       name: disp.name,
@@ -574,7 +609,9 @@ export const AdminDashboard: React.FC = () => {
 
   const handleSaveDispatcher = async (e: React.FormEvent) => {
     e.preventDefault();
-    setActionError(null);
+    if (savingEntity) return;
+    setSavingEntity(true);
+    setModalError(null);
     try {
       if (editingDispatcher) {
         await api.dispatchers.update(editingDispatcher.id, {
@@ -591,18 +628,22 @@ export const AdminDashboard: React.FC = () => {
       setDispatcherModalOpen(false);
       await fetchAllData();
     } catch (err: any) {
-      setActionError(err.message);
+      setModalError(err.message || 'Could not save dispatcher account.');
+    } finally {
+      setSavingEntity(false);
     }
   };
 
   // Car CRUD Handlers
   const openCreateCar = () => {
+    setModalError(null);
     setEditingCar(null);
     setCarForm({ name: '', numberPlate: '', driverIds: [] });
     setCarModalOpen(true);
   };
 
   const openEditCar = (car: Car) => {
+    setModalError(null);
     setEditingCar(car);
     setCarForm({
       name: car.name,
@@ -614,19 +655,23 @@ export const AdminDashboard: React.FC = () => {
 
   const handleSaveCar = async (e: React.FormEvent) => {
     e.preventDefault();
-    setActionError(null);
+    if (savingEntity) return;
+    setSavingEntity(true);
+    setModalError(null);
     try {
       if (editingCar) {
         await api.cars.update(editingCar.id, carForm);
-        showToast(`Updated car "${carForm.name}" (${carForm.numberPlate})`);
+        showToast(`Updated vehicle "${carForm.name}" (${carForm.numberPlate})`);
       } else {
         await api.cars.create(carForm);
-        showToast(`Added car "${carForm.name}" (${carForm.numberPlate})`);
+        showToast(`Added vehicle "${carForm.name}" (${carForm.numberPlate})`);
       }
       setCarModalOpen(false);
       await fetchAllData();
     } catch (err: any) {
-      setActionError(err.message);
+      setModalError(err.message || 'Could not save vehicle.');
+    } finally {
+      setSavingEntity(false);
     }
   };
 
@@ -637,7 +682,7 @@ export const AdminDashboard: React.FC = () => {
       await api.cars.take(carId, driverId);
       await fetchAllData();
       const drv = drivers.find((d) => d.id === driverId);
-      showToast(`Added ${drv?.name || 'Driver'} to car`);
+      showToast(`Assigned ${drv?.name || 'Driver'} to vehicle`);
     } catch (err: any) {
       setActionError(err.message);
     }
@@ -649,7 +694,7 @@ export const AdminDashboard: React.FC = () => {
       await api.cars.drop(carId, driverId);
       await fetchAllData();
       const drv = drivers.find((d) => d.id === driverId);
-      showToast(`Removed ${drv?.name || 'Driver'} from car`);
+      showToast(`Removed ${drv?.name || 'Driver'} from vehicle`);
     } catch (err: any) {
       setActionError(err.message);
     }
@@ -657,7 +702,7 @@ export const AdminDashboard: React.FC = () => {
 
   // Unified Delete Confirmation Executor
   const handleConfirmDelete = async () => {
-    if (!pendingDelete) return;
+    if (!pendingDelete || deletingItem) return;
     setDeletingItem(true);
     setActionError(null);
     try {
@@ -697,7 +742,7 @@ export const AdminDashboard: React.FC = () => {
   }[] = [
     {
       id: 'dispatch',
-      label: `Deliveries (${selectedDate})`,
+      label: 'Daily Deliveries',
       count: assignments.length,
       alertCount: noRouteCount > 0 ? noRouteCount : undefined,
       icon: MapPin
@@ -705,18 +750,18 @@ export const AdminDashboard: React.FC = () => {
     { id: 'routes', label: 'Routes', count: routes.length, icon: RouteIcon },
     {
       id: 'kindergartens',
-      label: 'All Kindergartens',
+      label: 'Kindergarten Directory',
       count: kindergartens.length,
       alertCount: unassignedDirectoryCount > 0 ? unassignedDirectoryCount : undefined,
       icon: Building2
     },
     { id: 'drivers', label: 'Drivers', count: drivers.length, icon: Users },
-    { id: 'cars', label: 'Cars', count: cars.length, icon: CarIcon },
+    { id: 'cars', label: 'Vehicles', count: cars.length, icon: CarIcon },
     { id: 'dispatchers', label: 'Dispatchers', count: dispatchers.length, icon: ShieldCheck }
   ];
 
   return (
-    <div className="min-h-[100dvh] flex flex-col pb-10">
+    <div className="min-h-[100dvh] flex flex-col pb-12">
       <AdminHeader
         user={user}
         theme={theme}
@@ -737,17 +782,26 @@ export const AdminDashboard: React.FC = () => {
         {actionError && (
           <div
             role="alert"
-            className="p-3.5 rounded-2xl bg-[var(--status-danger-soft)] border border-[var(--status-danger)]/35 text-[var(--status-danger)] text-xs sm:text-sm font-semibold flex items-center justify-between gap-3"
+            className="p-3.5 rounded-xl bg-[var(--status-danger-soft)] border border-[var(--status-danger-border)] text-[var(--status-danger-text)] text-sm font-medium flex flex-wrap items-center justify-between gap-3"
           >
-            <span>{actionError}</span>
-            <button
-              type="button"
-              onClick={() => setActionError(null)}
-              aria-label="Dismiss error"
-              className="p-1 rounded-lg hover:bg-black/10 cursor-pointer shrink-0"
-            >
-              <X className="w-4 h-4" />
-            </button>
+            <div className="flex items-start gap-2.5 min-w-0 flex-1">
+              <AlertCircle className="w-5 h-5 shrink-0 mt-0.5" aria-hidden="true" />
+              <span className="break-words">{actionError}</span>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <Button variant="secondary" size="xs" onClick={fetchAllData}>
+                <RefreshCw className="w-3.5 h-3.5" />
+                Retry
+              </Button>
+              <button
+                type="button"
+                onClick={() => setActionError(null)}
+                aria-label="Dismiss error"
+                className="p-1.5 rounded-lg hover:bg-black/10 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
           </div>
         )}
 
@@ -766,12 +820,12 @@ export const AdminDashboard: React.FC = () => {
           }}
         />
 
-        {/* Navigation Tabs & Contextual Action Bar */}
-        <div className="surface-card rounded-2xl p-2 flex flex-col md:flex-row md:items-center justify-between gap-2.5">
+        {/* Single-Row Scrollable Navigation Bar & Contextual Creation Action */}
+        <div className="surface-card rounded-xl p-1.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div
             role="tablist"
             aria-label="Dispatch management sections"
-            className="flex flex-wrap items-center gap-1.5"
+            className="flex items-center gap-1 overflow-x-auto no-scrollbar pb-0.5 sm:pb-0"
           >
             {tabs.map((t) => {
               const Icon = t.icon;
@@ -783,17 +837,19 @@ export const AdminDashboard: React.FC = () => {
                   aria-selected={isActive}
                   type="button"
                   onClick={() => setActiveTab(t.id)}
-                  className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl text-[11px] sm:text-xs font-semibold whitespace-nowrap transition cursor-pointer shrink-0 tabular-nums ${
+                  className={`inline-flex items-center gap-2 px-3.5 py-2 min-h-[40px] rounded-lg text-sm font-semibold whitespace-nowrap transition-colors cursor-pointer shrink-0 tabular-nums ${
                     isActive
                       ? 'btn-primary'
-                      : 'hover:bg-[var(--surface-hover)] text-[var(--text-body-color)]'
+                      : 'text-[var(--text-body-color)] hover:text-[var(--text-heading)] hover:bg-[var(--surface-hover)]'
                   }`}
                 >
-                  <Icon className="w-3.5 h-3.5 shrink-0" />
+                  <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
                   <span>{t.label}</span>
                   <span
-                    className={`text-[11px] px-1.5 py-0.2 rounded-full ${
-                      isActive ? 'bg-white/20 text-white' : 'surface-subtle text-[var(--text-muted)]'
+                    className={`text-xs px-1.5 py-0.5 rounded-md font-semibold ${
+                      isActive
+                        ? 'bg-white/20 text-white'
+                        : 'bg-[var(--surface-subtle)] text-[var(--text-muted)]'
                     }`}
                   >
                     {t.count}
@@ -801,7 +857,7 @@ export const AdminDashboard: React.FC = () => {
                   {t.alertCount && t.alertCount > 0 && (
                     <span
                       title={`${t.alertCount} not assigned to a route`}
-                      className="text-[10px] px-1.5 py-0.2 rounded-full bg-[var(--status-danger)] text-white font-bold"
+                      className="text-xs px-1.5 py-0.5 rounded-md bg-[var(--status-danger)] text-white font-bold"
                     >
                       {t.alertCount} !
                     </span>
@@ -811,39 +867,37 @@ export const AdminDashboard: React.FC = () => {
             })}
           </div>
 
-          <div className="flex items-center justify-between md:justify-end gap-2 flex-wrap">
-            {activeTab === 'dispatch' && (
-              <Button variant="primary" size="sm" onClick={() => setPdfImportOpen(true)}>
-                <FileUp className="w-4 h-4" />
-                Upload delivery PDF
-              </Button>
-            )}
-
+          <div className="flex items-center justify-end gap-2 shrink-0 px-1 sm:px-0">
             {activeTab === 'kindergartens' && (
-              <Button variant="primary" size="sm" onClick={openCreateKg}>
+              <Button variant="primary" size="sm" onClick={openCreateKg} className="whitespace-nowrap">
                 <Plus className="w-4 h-4" />
-                Add Kindergarten
+                Add kindergarten
               </Button>
             )}
 
             {activeTab === 'drivers' && (
-              <Button variant="primary" size="sm" onClick={openCreateDriver}>
+              <Button variant="primary" size="sm" onClick={openCreateDriver} className="whitespace-nowrap">
                 <Plus className="w-4 h-4" />
-                Add Driver
+                Add driver
               </Button>
             )}
 
             {activeTab === 'cars' && (
-              <Button variant="primary" size="sm" onClick={openCreateCar}>
+              <Button variant="primary" size="sm" onClick={openCreateCar} className="whitespace-nowrap">
                 <Plus className="w-4 h-4" />
-                Add Vehicle
+                Add vehicle
               </Button>
             )}
 
             {activeTab === 'dispatchers' && isMasterAdmin && (
-              <Button variant="primary" size="sm" onClick={openCreateDispatcher}>
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={openCreateDispatcher}
+                className="whitespace-nowrap"
+              >
                 <Plus className="w-4 h-4" />
-                Add Dispatcher
+                Add dispatcher
               </Button>
             )}
           </div>
@@ -904,6 +958,9 @@ export const AdminDashboard: React.FC = () => {
         {activeTab === 'kindergartens' && (
           <KindergartensView
             kindergartens={filteredKindergartens}
+            totalDirectoryCount={kindergartens.length}
+            hasSearchQuery={Boolean(searchQuery.trim())}
+            onClearSearch={() => setSearchQuery('')}
             routes={routes}
             dailyDeliveries={assignments}
             selectedDate={selectedDate}
@@ -923,7 +980,7 @@ export const AdminDashboard: React.FC = () => {
 
         {activeTab === 'drivers' && (
           <DriversView
-            drivers={drivers}
+            drivers={filteredDrivers}
             assignments={assignments}
             onChangeColor={handleChangeDriverColor}
             onEdit={openEditDriver}
@@ -991,9 +1048,9 @@ export const AdminDashboard: React.FC = () => {
         onClose={() => setRefreshConfirmOpen(false)}
         onConfirm={handleConfirmRefreshData}
         title="Reset Daily Assignments"
-        message={`Clear daily driver route assignments and delivery checkmarks for ${selectedDate}?`}
+        message={`Clear daily driver route assignments and delivery checkmarks for ${formatDisplayDate(selectedDate)}?`}
         detail="Imported daily stops and permanent route memberships are preserved."
-        confirmLabel="Yes, Reset Day"
+        confirmLabel="Yes, reset day"
         tone="danger"
         loading={refreshingData}
       />
@@ -1007,7 +1064,7 @@ export const AdminDashboard: React.FC = () => {
         message={pendingDelete?.message || ''}
         detail={
           pendingDelete?.type === 'route'
-            ? 'All kindergartens on this route will become unassigned ("Not assigned to a route").'
+            ? 'All kindergartens on this route will become unassigned ("No route assigned").'
             : pendingDelete?.type === 'driver'
             ? 'Any routes assigned to this driver will become unassigned.'
             : 'This action cannot be undone.'
@@ -1019,27 +1076,30 @@ export const AdminDashboard: React.FC = () => {
 
       {/* Entity Forms Modals */}
       <AdminModals
+        saving={savingEntity}
+        modalError={modalError}
+        onClearModalError={() => setModalError(null)}
         kgModalOpen={kgModalOpen}
-        onCloseKgModal={() => setKgModalOpen(false)}
+        onCloseKgModal={() => !savingEntity && setKgModalOpen(false)}
         editingKg={editingKg}
         kgForm={kgForm}
         setKgForm={setKgForm}
         onSaveKg={handleSaveKg}
         driverModalOpen={driverModalOpen}
-        onCloseDriverModal={() => setDriverModalOpen(false)}
+        onCloseDriverModal={() => !savingEntity && setDriverModalOpen(false)}
         editingDriver={editingDriver}
         driverForm={driverForm}
         setDriverForm={setDriverForm}
         onSaveDriver={handleSaveDriver}
         isMasterAdmin={isMasterAdmin}
         dispatcherModalOpen={dispatcherModalOpen}
-        onCloseDispatcherModal={() => setDispatcherModalOpen(false)}
+        onCloseDispatcherModal={() => !savingEntity && setDispatcherModalOpen(false)}
         editingDispatcher={editingDispatcher}
         dispatcherForm={dispatcherForm}
         setDispatcherForm={setDispatcherForm}
         onSaveDispatcher={handleSaveDispatcher}
         carModalOpen={carModalOpen}
-        onCloseCarModal={() => setCarModalOpen(false)}
+        onCloseCarModal={() => !savingEntity && setCarModalOpen(false)}
         editingCar={editingCar}
         carForm={carForm}
         setCarForm={setCarForm}

@@ -27,7 +27,7 @@ import {
   RouteAssignmentConflict,
   RouteMoveConflict
 } from '../../types';
-import { buildMapsHref } from '../../utils/date';
+import { buildMapsHref, formatDisplayDate } from '../../utils/date';
 import { GlassPanel } from '../GlassPanel';
 import { LogisticsMap } from '../LogisticsMap';
 import { Badge } from '../ui/Badge';
@@ -108,12 +108,13 @@ export const DispatchWorkspace: React.FC<DispatchWorkspaceProps> = ({
   const [assignmentConflict, setAssignmentConflict] = useState<RouteAssignmentConflict | null>(null);
   const [busyRouteId, setBusyRouteId] = useState<number | null>(null);
 
-  // Map & List Action Modals
   const [assignRouteTarget, setAssignRouteTarget] = useState<DeliveryAssignment | null>(null);
   const [transferTarget, setTransferTarget] = useState<{
     assignment: DeliveryAssignment;
     initialDriverId?: string | null;
   } | null>(null);
+
+  const displayDate = formatDisplayDate(selectedDate);
 
   const handleRouteDriverChange = async (routeId: number, driverId: string | null) => {
     setAssignmentConflict(null);
@@ -128,7 +129,6 @@ export const DispatchWorkspace: React.FC<DispatchWorkspaceProps> = ({
     }
   };
 
-  // Drag-and-drop reordering ONLY within the same driver's assigned route
   const handleDropReorderWithinDriver = async (targetStop: DeliveryAssignment) => {
     if (draggedStopId === null || draggedStopId === targetStop.id || !targetStop.driverId) {
       setDragOverStopId(null);
@@ -167,8 +167,8 @@ export const DispatchWorkspace: React.FC<DispatchWorkspaceProps> = ({
     if (a.assignmentStatus === 'NoRoute') {
       return (
         <Badge tone="danger">
-          <AlertTriangle className="w-3 h-3" />
-          Not assigned to a route
+          <AlertTriangle className="w-3.5 h-3.5" aria-hidden="true" />
+          No route assigned
         </Badge>
       );
     }
@@ -177,10 +177,10 @@ export const DispatchWorkspace: React.FC<DispatchWorkspaceProps> = ({
       return (
         <>
           <Badge tone="info">
-            <RouteIcon className="w-3 h-3" />
-            Route: {a.routeName}
+            <RouteIcon className="w-3.5 h-3.5" aria-hidden="true" />
+            {a.routeName}
           </Badge>
-          <Badge tone="warning">Route has no driver for {selectedDate}</Badge>
+          <Badge tone="warning">Route has no driver</Badge>
         </>
       );
     }
@@ -189,17 +189,17 @@ export const DispatchWorkspace: React.FC<DispatchWorkspaceProps> = ({
       <>
         {a.routeName ? (
           <Badge tone="info">
-            <RouteIcon className="w-3 h-3" />
+            <RouteIcon className="w-3.5 h-3.5" aria-hidden="true" />
             {a.routeName}
           </Badge>
         ) : (
           <Badge tone="danger">
-            <AlertTriangle className="w-3 h-3" />
-            Not assigned to a route
+            <AlertTriangle className="w-3.5 h-3.5" aria-hidden="true" />
+            No route assigned
           </Badge>
         )}
         <Badge tone={a.isDriverOverride ? 'warning' : 'success'}>
-          <Truck className="w-3 h-3" />
+          <Truck className="w-3.5 h-3.5" aria-hidden="true" />
           {a.driverName}
           {a.isDriverOverride ? ' · Today only' : ''}
         </Badge>
@@ -207,20 +207,20 @@ export const DispatchWorkspace: React.FC<DispatchWorkspaceProps> = ({
     );
   };
 
-  // Daily Route-to-Driver Assignment Strip (works both BEFORE and AFTER daily PDF import!)
+  // Daily Route-to-Driver Assignment Strip
   const dailyRouteAssignmentPanel = (
     <GlassPanel
       title={
         <span className="inline-flex items-center gap-2">
-          <RouteIcon className="w-4 h-4 text-[var(--accent-primary-vivid)]" />
-          <span>Daily Route Assignments ({selectedDate})</span>
+          <RouteIcon className="w-5 h-5 text-[var(--accent-primary-text)]" aria-hidden="true" />
+          <span>Daily Route Assignments · {displayDate}</span>
         </span>
       }
-      subtitle="Assign entire routes to drivers for this date · Works before or after importing the daily PDF · Max 1 route per driver and 1 driver per route"
+      subtitle="Assign reusable routes to drivers for this date (max 1 route per driver and 1 driver per route)"
       headerRight={
         <Button variant="secondary" size="xs" onClick={onOpenRoutesTab}>
-          <RouteIcon className="w-3.5 h-3.5" />
-          Manage Route Membership
+          <RouteIcon className="w-3.5 h-3.5" aria-hidden="true" />
+          Manage route membership
         </Button>
       }
       bodyClassName="p-4 space-y-3"
@@ -228,20 +228,20 @@ export const DispatchWorkspace: React.FC<DispatchWorkspaceProps> = ({
       {assignmentConflict && (
         <div
           role="alert"
-          className="p-3.5 rounded-2xl bg-[var(--status-danger-soft)] border border-[var(--status-danger)]/40 text-[var(--status-danger)] flex items-start justify-between gap-2 text-xs sm:text-sm"
+          className="p-3.5 rounded-xl bg-[var(--status-danger-soft)] border border-[var(--status-danger-border)] text-[var(--status-danger-text)] flex items-start justify-between gap-2 text-sm"
         >
-          <div className="flex items-start gap-2">
-            <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+          <div className="flex items-start gap-2.5">
+            <AlertTriangle className="w-5 h-5 shrink-0 mt-0.5" aria-hidden="true" />
             <div>
-              <p className="font-bold">Assignment Conflict</p>
-              <p className="font-medium">{assignmentConflict.message}</p>
+              <p className="font-bold">Driver assignment conflict</p>
+              <p className="font-medium mt-0.5">{assignmentConflict.message}</p>
             </div>
           </div>
           <button
             type="button"
             onClick={() => setAssignmentConflict(null)}
             aria-label="Dismiss conflict"
-            className="p-1 rounded-lg hover:bg-black/10 cursor-pointer"
+            className="p-1.5 rounded-lg hover:bg-black/10 cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
@@ -261,87 +261,100 @@ export const DispatchWorkspace: React.FC<DispatchWorkspaceProps> = ({
         />
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
-          {routes.map((route) => (
-            <div
-              key={route.id}
-              className={`p-3.5 rounded-xl surface-elevated border space-y-2.5 ${
-                route.scheduledCount > 0 && !route.assignedDriverId
-                  ? 'border-[var(--status-warning)]/55 bg-[var(--status-warning-soft)]/25'
-                  : 'border-[var(--border-subtle)]'
-              }`}
-            >
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <h4 className="text-sm font-bold truncate" style={{ color: 'var(--text-heading)' }}>
-                    {route.name}
-                  </h4>
-                  <p className="text-[11px] font-medium tabular-nums" style={{ color: 'var(--text-muted)' }}>
-                    {route.scheduledCount} of {route.kindergartenCount} kindergartens scheduled
-                    {route.scheduledCount > 0 ? ` · ${route.deliveredCount}/${route.scheduledCount} done` : ''}
-                  </p>
+          {routes.map((route) => {
+            const needsDriver = route.scheduledCount > 0 && !route.assignedDriverId;
+            return (
+              <div
+                key={route.id}
+                className={`p-4 rounded-xl border space-y-3 ${
+                  needsDriver
+                    ? 'bg-[var(--status-warning-soft)] border-[var(--status-warning-border)]'
+                    : 'surface-elevated border-[var(--border-subtle)]'
+                }`}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <h3
+                      className="text-base font-bold leading-snug break-words"
+                      style={{ color: 'var(--text-heading)' }}
+                    >
+                      {route.name}
+                    </h3>
+                    <p
+                      className="text-sm font-medium tabular-nums mt-0.5"
+                      style={{ color: 'var(--text-muted)' }}
+                    >
+                      {route.scheduledCount} of {route.kindergartenCount} scheduled
+                      {route.scheduledCount > 0
+                        ? ` · ${route.deliveredCount}/${route.scheduledCount} delivered`
+                        : ''}
+                    </p>
+                  </div>
+                  {route.assignedDriverId ? (
+                    <Badge tone="success" className="shrink-0">
+                      <span
+                        className="w-2.5 h-2.5 rounded-full inline-block"
+                        style={{ backgroundColor: route.assignedDriverColor || '#2563EB' }}
+                        aria-hidden="true"
+                      />
+                      {route.assignedDriverName?.split(' ')[0]}
+                    </Badge>
+                  ) : (
+                    <Badge tone={needsDriver ? 'warning' : 'neutral'} className="shrink-0">
+                      No driver
+                    </Badge>
+                  )}
                 </div>
-                {route.assignedDriverId ? (
-                  <Badge tone="success" className="shrink-0">
-                    <span
-                      className="w-2 h-2 rounded-full inline-block"
-                      style={{ backgroundColor: route.assignedDriverColor || '#276EF1' }}
-                    />
-                    {route.assignedDriverName?.split(' ')[0]}
-                  </Badge>
-                ) : (
-                  <Badge tone="warning" className="shrink-0">
-                    No driver
-                  </Badge>
-                )}
-              </div>
 
-              <div className="flex items-center gap-1.5">
-                <select
-                  aria-label={`Assign driver to ${route.name} on ${selectedDate}`}
-                  value={route.assignedDriverId || ''}
-                  disabled={busyRouteId === route.id}
-                  onChange={(e) => handleRouteDriverChange(route.id, e.target.value || null)}
-                  className="input-field flex-1 text-xs font-semibold rounded-xl px-2.5 py-1.5 cursor-pointer"
-                >
-                  <option value="">Unassigned (no driver)</option>
-                  {drivers.map((d) => (
-                    <option key={d.id} value={d.id}>
-                      {d.name} {d.car ? `(${d.car})` : ''}
-                    </option>
-                  ))}
-                </select>
-                {route.assignedDriverId && (
-                  <Button
-                    variant="secondary"
-                    size="xs"
+                <div className="flex items-center gap-2">
+                  <select
+                    aria-label={`Assign driver to ${route.name} on ${selectedDate}`}
+                    value={route.assignedDriverId || ''}
                     disabled={busyRouteId === route.id}
-                    onClick={() => handleRouteDriverChange(route.id, null)}
-                    aria-label={`Unassign driver from ${route.name}`}
+                    onChange={(e) => handleRouteDriverChange(route.id, e.target.value || null)}
+                    className="input-field flex-1 min-h-[38px] text-sm font-medium rounded-lg px-3 py-1.5 cursor-pointer"
                   >
-                    <UserMinus className="w-3.5 h-3.5" />
-                  </Button>
-                )}
+                    <option value="">Unassigned (no driver)</option>
+                    {drivers.map((d) => (
+                      <option key={d.id} value={d.id}>
+                        {d.name} {d.car ? `(${d.car})` : ''}
+                      </option>
+                    ))}
+                  </select>
+                  {route.assignedDriverId && (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      disabled={busyRouteId === route.id}
+                      onClick={() => handleRouteDriverChange(route.id, null)}
+                      aria-label={`Unassign driver from ${route.name}`}
+                      title={`Unassign driver from ${route.name}`}
+                    >
+                      <UserMinus className="w-4 h-4" />
+                    </Button>
+                  )}
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </GlassPanel>
   );
 
-  // If no delivery list has been imported for selectedDate, show clear empty state + route assignment panel
+  // Empty state when no delivery list has been imported for selectedDate
   if (!loading && assignments.length === 0) {
     return (
       <div className="space-y-5 animate-enter">
         <GlassPanel
-          title={`Deliveries for ${selectedDate}`}
-          subtitle="Daily deliveries are populated exclusively from kitchen PDF imports"
+          title={`Daily Deliveries · ${displayDate}`}
+          subtitle="Daily delivery schedules are populated from MATiBOX kitchen PDF imports and kept separate from the permanent kindergarten directory"
           bodyClassName="p-0"
         >
           <EmptyState
             icon={<FileUp className="w-6 h-6" />}
-            title="No delivery list imported for this date"
-            description={`Upload a MATiBOX kitchen PDF for ${selectedDate} to schedule deliveries. You can also assign routes to drivers below before importing.`}
+            title={`No delivery list imported for ${displayDate}`}
+            description="Upload a MATiBOX kitchen PDF to schedule stops for this date. You can also assign routes to drivers below ahead of time."
             action={
               <Button variant="primary" size="md" onClick={onOpenPdfImport}>
                 <FileUp className="w-4 h-4" />
@@ -362,34 +375,35 @@ export const DispatchWorkspace: React.FC<DispatchWorkspaceProps> = ({
       allowExpand
       title={
         <span className="inline-flex items-center gap-2">
-          <MapPin className="w-4 h-4 text-[var(--accent-primary-vivid)]" />
-          <span>Deliveries Map ({selectedDate})</span>
+          <MapPin className="w-5 h-5 text-[var(--accent-primary-text)]" aria-hidden="true" />
+          <span>Deliveries Map · {displayDate}</span>
         </span>
       }
-      subtitle="Color-coded by route status and assigned driver · Records without coordinates remain in the list"
+      subtitle="Filter stops by assignment status, driver, or route · Click any pin to assign route or mark delivered"
       headerRight={
         <Button
           variant="secondary"
           size="xs"
           onClick={onToggleSwapPanels}
-          title="Swap Map & List sides"
+          title="Swap map and deliveries list sides"
           className="hidden lg:inline-flex"
         >
-          <ArrowLeftRight className="w-3.5 h-3.5 text-[var(--accent-primary-vivid)]" />
-          Swap
+          <ArrowLeftRight className="w-3.5 h-3.5" aria-hidden="true" />
+          Swap sides
         </Button>
       }
-      bodyClassName="p-3.5 sm:p-4 space-y-3"
+      bodyClassName="p-4 space-y-3"
     >
-      {/* Filter Pills */}
-      <div className="flex items-center gap-1.5 flex-wrap">
+      {/* Coordinated Filter Bar */}
+      <div className="flex items-center gap-2 flex-wrap" role="group" aria-label="Filter deliveries">
         <button
           type="button"
           onClick={() => onFilterChange('ALL')}
-          className={`px-3 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer tabular-nums ${
+          aria-pressed={activeFilter === 'ALL'}
+          className={`px-3 py-1.5 min-h-[34px] rounded-lg text-[13px] font-semibold transition cursor-pointer tabular-nums ${
             activeFilter === 'ALL'
               ? 'btn-primary'
-              : 'surface-elevated border border-[var(--border-subtle)] hover:border-[var(--accent-primary)]/50'
+              : 'surface-elevated border border-[var(--border-subtle)] hover:border-[var(--accent-primary)]'
           }`}
           style={activeFilter !== 'ALL' ? { color: 'var(--text-heading)' } : undefined}
         >
@@ -399,11 +413,12 @@ export const DispatchWorkspace: React.FC<DispatchWorkspaceProps> = ({
         <button
           type="button"
           onClick={() => onFilterChange('NO_ROUTE')}
-          className={`px-3 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer tabular-nums inline-flex items-center gap-1 ${
+          aria-pressed={activeFilter === 'NO_ROUTE'}
+          className={`px-3 py-1.5 min-h-[34px] rounded-lg text-[13px] font-semibold transition cursor-pointer tabular-nums inline-flex items-center gap-1.5 ${
             activeFilter === 'NO_ROUTE'
-              ? 'bg-[var(--status-danger)] text-white shadow-sm'
+              ? 'bg-[var(--status-danger)] text-white border border-transparent'
               : noRouteCount > 0
-              ? 'bg-[var(--status-danger-soft)] border border-[var(--status-danger)]/45 text-[var(--status-danger)]'
+              ? 'bg-[var(--status-danger-soft)] border border-[var(--status-danger-border)] text-[var(--status-danger-text)]'
               : 'surface-elevated border border-[var(--border-subtle)]'
           }`}
           style={
@@ -412,18 +427,19 @@ export const DispatchWorkspace: React.FC<DispatchWorkspaceProps> = ({
               : undefined
           }
         >
-          <AlertTriangle className="w-3 h-3" />
-          <span>Unassigned ({noRouteCount})</span>
+          <AlertTriangle className="w-3.5 h-3.5" aria-hidden="true" />
+          <span>No route ({noRouteCount})</span>
         </button>
 
         <button
           type="button"
           onClick={() => onFilterChange('ROUTE_NO_DRIVER')}
-          className={`px-3 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer tabular-nums ${
+          aria-pressed={activeFilter === 'ROUTE_NO_DRIVER'}
+          className={`px-3 py-1.5 min-h-[34px] rounded-lg text-[13px] font-semibold transition cursor-pointer tabular-nums ${
             activeFilter === 'ROUTE_NO_DRIVER'
-              ? 'btn-primary'
+              ? 'bg-[var(--status-warning)] text-white border border-transparent'
               : routeWithoutDriverCount > 0
-              ? 'bg-[var(--status-warning-soft)] border border-[var(--status-warning)]/45 text-[var(--status-warning)]'
+              ? 'bg-[var(--status-warning-soft)] border border-[var(--status-warning-border)] text-[var(--status-warning-text)]'
               : 'surface-elevated border border-[var(--border-subtle)]'
           }`}
           style={
@@ -432,20 +448,20 @@ export const DispatchWorkspace: React.FC<DispatchWorkspaceProps> = ({
               : undefined
           }
         >
-          Route w/o Driver ({routeWithoutDriverCount})
+          No driver ({routeWithoutDriverCount})
         </button>
 
         {drivers.map((drv) => {
           const count = assignments.filter((a) => a.driverId === drv.id).length;
           const isSelected = activeFilter === `DRIVER:${drv.id}`;
-          const drvColor = drv.color || '#276EF1';
+          const drvColor = drv.color || '#2563EB';
 
           return (
             <div
               key={drv.id}
-              className={`inline-flex items-center gap-1.5 pl-2 pr-2.5 py-1 rounded-full text-xs font-semibold transition border ${
+              className={`inline-flex items-center gap-1.5 pl-2 pr-3 py-1 min-h-[34px] rounded-lg text-[13px] font-semibold transition border ${
                 isSelected
-                  ? 'border-white/50 shadow-sm text-white'
+                  ? 'border-transparent text-white shadow-sm'
                   : 'surface-elevated border-[var(--border-subtle)] hover:border-[var(--border-strong)]'
               }`}
               style={
@@ -455,8 +471,8 @@ export const DispatchWorkspace: React.FC<DispatchWorkspaceProps> = ({
               }
             >
               <label
-                title={`Change route color for ${drv.name}`}
-                className="relative w-3.5 h-3.5 rounded-full border border-white/80 cursor-pointer shrink-0 overflow-hidden"
+                title={`Change map color for ${drv.name}`}
+                className="relative w-3.5 h-3.5 rounded-full border border-white/90 cursor-pointer shrink-0 overflow-hidden"
                 style={{ backgroundColor: drvColor }}
                 onClick={(e) => e.stopPropagation()}
               >
@@ -471,16 +487,17 @@ export const DispatchWorkspace: React.FC<DispatchWorkspaceProps> = ({
 
               <button
                 type="button"
+                aria-pressed={isSelected}
                 onClick={() => onFilterChange(`DRIVER:${drv.id}`)}
-                className="cursor-pointer inline-flex items-center gap-1 tabular-nums"
+                className="cursor-pointer inline-flex items-center gap-1.5 tabular-nums"
               >
                 <span>
                   {drv.name.split(' ')[0]} ({count})
                 </span>
                 {drv.isOnline && (
                   <span
-                    className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"
-                    title="Online & sharing live GPS"
+                    className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"
+                    title={`${drv.name} is online and sharing live GPS`}
                   />
                 )}
               </button>
@@ -493,7 +510,7 @@ export const DispatchWorkspace: React.FC<DispatchWorkspaceProps> = ({
             aria-label="Filter deliveries by route"
             value={activeFilter.startsWith('ROUTE:') ? activeFilter : ''}
             onChange={(e) => onFilterChange(e.target.value || 'ALL')}
-            className="input-field px-2.5 py-1 rounded-full text-xs font-semibold cursor-pointer"
+            className="input-field px-3 py-1 min-h-[34px] rounded-lg text-[13px] font-semibold cursor-pointer"
           >
             <option value="">Filter by route...</option>
             {routes.map((r) => (
@@ -524,33 +541,46 @@ export const DispatchWorkspace: React.FC<DispatchWorkspaceProps> = ({
   const queuePanelNode = (
     <GlassPanel
       allowExpand
-      title={`Deliveries for ${selectedDate} (${filteredAssignments.length})`}
-      subtitle="Only kindergartens scheduled for this date · Route & driver resolved from daily route assignments"
+      title={`Scheduled Stops (${filteredAssignments.length})`}
+      subtitle={`Showing deliveries for ${displayDate} · Click actions below any stop to assign or update`}
       headerRight={
         selectedDriverId ? (
           <Button variant="primary" size="xs" onClick={() => onOptimizeDriver(selectedDriverId)}>
-            <Compass className="w-3.5 h-3.5" />
-            Optimize
+            <Compass className="w-3.5 h-3.5" aria-hidden="true" />
+            Optimize order
+          </Button>
+        ) : activeFilter !== 'ALL' ? (
+          <Button variant="secondary" size="xs" onClick={() => onFilterChange('ALL')}>
+            Show all ({assignments.length})
           </Button>
         ) : undefined
       }
-      bodyClassName="divide-y divide-[var(--border-subtle)] max-h-[580px] overflow-y-auto"
+      bodyClassName="divide-y divide-[var(--border-subtle)] max-h-[620px] overflow-y-auto"
     >
       {loading ? (
-        <div className="p-8 text-center text-xs font-semibold" style={{ color: 'var(--text-muted)' }}>
-          Loading deliveries...
+        <div
+          role="status"
+          className="p-8 text-center text-sm font-medium"
+          style={{ color: 'var(--text-muted)' }}
+        >
+          Loading daily deliveries...
         </div>
       ) : filteredAssignments.length === 0 ? (
         <EmptyState
           icon={<MapPin className="w-5 h-5" />}
-          title="No deliveries match your filter"
-          description="Try selecting All or clearing the search query."
+          title="No deliveries match your current filter"
+          description="Clear the filter or search query to see all scheduled stops for this date."
+          action={
+            <Button variant="secondary" size="sm" onClick={() => onFilterChange('ALL')}>
+              Show all deliveries
+            </Button>
+          }
         />
       ) : (
         filteredAssignments.map((a, idx) => {
           const k = a.kindergarten;
           const assignedDriver = drivers.find((d) => d.id === a.driverId);
-          const badgeColor = assignedDriver?.color || a.driverColor || '#276EF1';
+          const badgeColor = assignedDriver?.color || a.driverColor || '#2563EB';
           const mapsHref = buildMapsHref(k);
           const canReorder = Boolean(selectedDriverId && a.driverId === selectedDriverId);
 
@@ -587,97 +617,114 @@ export const DispatchWorkspace: React.FC<DispatchWorkspaceProps> = ({
                     }
                   : undefined
               }
-              className={`p-3.5 sm:p-4 transition ${
+              className={`p-4 transition-colors ${
                 canReorder ? 'cursor-grab active:cursor-grabbing' : ''
               } ${dragOverStopId === a.id ? 'drop-zone-active' : ''} ${
                 a.isDelivered
-                  ? 'bg-[var(--status-success-soft)]/50'
+                  ? 'bg-[var(--status-success-soft)]'
                   : a.assignmentStatus === 'NoRoute'
-                  ? 'bg-[var(--status-danger-soft)]/35 border-l-4 border-l-[var(--status-danger)]'
+                  ? 'bg-[var(--status-danger-soft)] border-l-4 border-l-[var(--status-danger)]'
                   : a.assignmentStatus === 'RouteWithoutDriver'
-                  ? 'bg-[var(--status-warning-soft)]/25 border-l-4 border-l-[var(--status-warning)]'
+                  ? 'bg-[var(--status-warning-soft)] border-l-4 border-l-[var(--status-warning)]'
                   : 'hover:bg-[var(--surface-hover)]/45'
               }`}
             >
-              <div className="flex items-start justify-between gap-2.5">
-                <div className="flex items-start gap-2.5 min-w-0">
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-start gap-3 min-w-0 flex-1">
                   {canReorder && (
-                    <div className="mt-1.5 opacity-60 shrink-0" style={{ color: 'var(--text-muted)' }}>
-                      <GripVertical className="w-4 h-4" />
+                    <div className="mt-1.5 shrink-0" style={{ color: 'var(--text-muted)' }}>
+                      <GripVertical className="w-4 h-4" aria-hidden="true" />
                     </div>
                   )}
 
                   {a.assignmentStatus === 'Assigned' ? (
                     <span
-                      className="w-7 h-7 rounded-xl flex items-center justify-center text-xs font-bold shrink-0 mt-0.5 text-white tabular-nums shadow-sm"
+                      className="w-8 h-8 rounded-lg flex items-center justify-center text-xs font-bold shrink-0 mt-0.5 text-white tabular-nums"
                       style={{
-                        backgroundColor: a.isDelivered ? '#10B981' : badgeColor
+                        backgroundColor: a.isDelivered ? '#047857' : badgeColor
                       }}
                     >
                       {a.isDelivered ? '✓' : `#${a.sequenceOrder || idx + 1}`}
                     </span>
                   ) : a.assignmentStatus === 'NoRoute' ? (
                     <span
-                      className="w-7 h-7 rounded-xl bg-[var(--status-danger)] text-white flex items-center justify-center text-xs font-bold shrink-0 mt-0.5"
-                      title="Not assigned to a route"
+                      className="w-8 h-8 rounded-lg bg-[var(--status-danger)] text-white flex items-center justify-center text-sm font-bold shrink-0 mt-0.5"
+                      title="No route assigned"
                     >
                       !
                     </span>
                   ) : (
                     <span
-                      className="w-7 h-7 rounded-xl bg-indigo-600 text-white flex items-center justify-center text-xs font-bold shrink-0 mt-0.5"
+                      className="w-8 h-8 rounded-lg bg-[var(--status-warning)] text-white flex items-center justify-center text-xs font-bold shrink-0 mt-0.5"
                       title="Route has no driver for selected date"
                     >
                       R
                     </span>
                   )}
 
-                  <div className="min-w-0">
-                    <h3
-                      className={`text-sm font-bold leading-snug ${
-                        a.isDelivered ? 'line-through opacity-60' : ''
-                      }`}
-                      style={{ color: 'var(--text-heading)' }}
-                    >
-                      {k.name}
-                    </h3>
-
-                    {k.contact && (
-                      <a
-                        href={`tel:${k.contact}`}
-                        className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--accent-primary-vivid)] hover:underline mt-0.5 tabular-nums"
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex items-baseline justify-between gap-2 flex-wrap">
+                      <h3
+                        className={`text-base font-bold leading-snug break-words ${
+                          a.isDelivered ? 'line-through opacity-75' : ''
+                        }`}
+                        style={{ color: 'var(--text-heading)' }}
                       >
-                        <Phone className="w-3 h-3" />
-                        {k.contact}
-                      </a>
-                    )}
+                        {k.name}
+                      </h3>
+                    </div>
 
-                    <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
-                      {k.address || 'Missing address'}
+                    <p
+                      className="text-sm leading-snug break-words"
+                      style={{ color: 'var(--text-body-color)' }}
+                    >
+                      {k.address || (
+                        <span className="text-[var(--status-danger-text)] font-semibold">
+                          Missing address
+                        </span>
+                      )}
                     </p>
 
-                    <div className="flex flex-wrap items-center gap-1.5 mt-2">
-                      {renderStatusBadges(a)}
-                      <Badge tone="warning">
-                        <Clock className="w-3 h-3" />
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm tabular-nums pt-0.5">
+                      <span
+                        className="inline-flex items-center gap-1 font-semibold"
+                        style={{ color: 'var(--text-heading)' }}
+                      >
+                        <Clock className="w-3.5 h-3.5 text-[var(--status-warning-text)]" aria-hidden="true" />
                         By {a.deliveryTime || k.time || '—'}
-                      </Badge>
-                      <Badge tone="neutral">
-                        <Package className="w-3 h-3" />
-                        Tot: {a.total}
-                      </Badge>
-                      {!k.hasCoordinates && <Badge tone="neutral">No coordinates</Badge>}
+                      </span>
+                      <span
+                        className="inline-flex items-center gap-1 font-semibold"
+                        style={{ color: 'var(--text-body-color)' }}
+                      >
+                        <Package className="w-3.5 h-3.5" style={{ color: 'var(--text-muted)' }} aria-hidden="true" />
+                        {a.total} units
+                      </span>
+                      {k.contact && (
+                        <a
+                          href={`tel:${k.contact}`}
+                          className="inline-flex items-center gap-1 font-semibold text-[var(--accent-primary-text)] hover:underline"
+                        >
+                          <Phone className="w-3.5 h-3.5" aria-hidden="true" />
+                          {k.contact}
+                        </a>
+                      )}
                       {mapsHref && (
                         <a
                           href={mapsHref}
                           target="_blank"
                           rel="noreferrer"
-                          className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--accent-primary-vivid)] hover:underline px-1"
+                          className="inline-flex items-center gap-1 font-semibold text-[var(--accent-primary-text)] hover:underline"
                         >
                           Maps
-                          <ExternalLink className="w-3 h-3" />
+                          <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
                         </a>
                       )}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                      {renderStatusBadges(a)}
+                      {!k.hasCoordinates && <Badge tone="neutral">No coordinates</Badge>}
                     </div>
                   </div>
                 </div>
@@ -688,41 +735,41 @@ export const DispatchWorkspace: React.FC<DispatchWorkspaceProps> = ({
                       type="button"
                       onClick={() => onMoveStop(selectedDriverId, idx, -1)}
                       disabled={idx === 0}
-                      aria-label="Move stop earlier"
-                      className="p-1.5 rounded-lg surface-elevated border border-[var(--border-subtle)] hover:border-[var(--accent-primary)] disabled:opacity-30 cursor-pointer"
+                      aria-label={`Move ${k.name} earlier`}
+                      className="min-h-[32px] min-w-[32px] inline-flex items-center justify-center rounded-lg surface-card border border-[var(--border-strong)] hover:bg-[var(--surface-hover)] disabled:opacity-35 cursor-pointer"
                     >
-                      <ArrowUp className="w-3.5 h-3.5" style={{ color: 'var(--text-heading)' }} />
+                      <ArrowUp className="w-4 h-4" style={{ color: 'var(--text-heading)' }} />
                     </button>
                     <button
                       type="button"
                       onClick={() => onMoveStop(selectedDriverId, idx, 1)}
                       disabled={idx === filteredAssignments.length - 1}
-                      aria-label="Move stop later"
-                      className="p-1.5 rounded-lg surface-elevated border border-[var(--border-subtle)] hover:border-[var(--accent-primary)] disabled:opacity-30 cursor-pointer"
+                      aria-label={`Move ${k.name} later`}
+                      className="min-h-[32px] min-w-[32px] inline-flex items-center justify-center rounded-lg surface-card border border-[var(--border-strong)] hover:bg-[var(--surface-hover)] disabled:opacity-35 cursor-pointer"
                     >
-                      <ArrowDown className="w-3.5 h-3.5" style={{ color: 'var(--text-heading)' }} />
+                      <ArrowDown className="w-4 h-4" style={{ color: 'var(--text-heading)' }} />
                     </button>
                   </div>
                 )}
               </div>
 
-              <div className="mt-3 pt-2.5 border-t border-[var(--border-subtle)] flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-1.5">
+              <div className="mt-3 pt-3 border-t border-[var(--border-subtle)] flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <Button
-                    variant="secondary"
+                    variant={a.assignmentStatus === 'NoRoute' ? 'primary' : 'secondary'}
                     size="xs"
                     onClick={() => setAssignRouteTarget(a)}
                   >
-                    <RouteIcon className="w-3.5 h-3.5" />
-                    {a.routeId ? 'Change Route' : 'Assign Route'}
+                    <RouteIcon className="w-3.5 h-3.5" aria-hidden="true" />
+                    {a.routeId ? 'Change route' : 'Assign route'}
                   </Button>
                   <Button
                     variant="secondary"
                     size="xs"
                     onClick={() => setTransferTarget({ assignment: a })}
                   >
-                    <ArrowRightLeft className="w-3.5 h-3.5" />
-                    Send to Driver
+                    <ArrowRightLeft className="w-3.5 h-3.5" aria-hidden="true" />
+                    Send to driver
                   </Button>
                 </div>
 
@@ -731,8 +778,8 @@ export const DispatchWorkspace: React.FC<DispatchWorkspaceProps> = ({
                   size="xs"
                   onClick={() => onToggleDelivered(a)}
                 >
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                  {a.isDelivered ? 'Delivered' : 'Mark Done'}
+                  <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+                  {a.isDelivered ? 'Delivered' : 'Mark delivered'}
                 </Button>
               </div>
             </div>
@@ -744,51 +791,58 @@ export const DispatchWorkspace: React.FC<DispatchWorkspaceProps> = ({
 
   return (
     <div className="space-y-6 animate-enter">
-      {/* Extra-Prominent Unassigned Deliveries Alert */}
+      {/* Unassigned Deliveries Action Banner */}
       {noRouteCount > 0 && (
         <div
           role="alert"
-          className="p-4 rounded-2xl bg-[var(--status-danger-soft)] border-2 border-[var(--status-danger)]/55 flex flex-wrap items-center justify-between gap-3 shadow-sm"
+          className="p-4 rounded-xl bg-[var(--status-danger-soft)] border border-[var(--status-danger-border)] flex flex-wrap items-center justify-between gap-3"
         >
           <div className="flex items-start gap-3">
-            <AlertTriangle className="w-5 h-5 text-[var(--status-danger)] shrink-0 mt-0.5" />
-            <div className="text-xs sm:text-sm">
-              <p className="font-bold text-[var(--status-danger)]">
-                {isTodaySelected ? "Today's Unassigned Deliveries Need Attention" : `Unassigned Deliveries on ${selectedDate}`}
+            <AlertTriangle
+              className="w-5 h-5 text-[var(--status-danger-text)] shrink-0 mt-0.5"
+              aria-hidden="true"
+            />
+            <div className="text-sm leading-snug">
+              <p className="font-bold text-[var(--status-danger-text)]">
+                {isTodaySelected
+                  ? "Today's unassigned deliveries need attention"
+                  : `Unassigned deliveries on ${displayDate}`}
               </p>
               <p className="font-medium mt-0.5" style={{ color: 'var(--text-heading)' }}>
-                <strong>{noRouteCount}</strong> scheduled kindergarten{noRouteCount === 1 ? '' : 's'} for{' '}
-                {selectedDate} {noRouteCount === 1 ? 'is' : 'are'} <strong>Not assigned to a route</strong> and will not appear on any driver&apos;s delivery list.
+                <strong>{noRouteCount}</strong> scheduled{' '}
+                {noRouteCount === 1 ? 'kindergarten' : 'kindergartens'} for {displayDate}{' '}
+                {noRouteCount === 1 ? 'has' : 'have'} <strong>no route assigned</strong> and will
+                not appear on any driver&apos;s delivery list.
               </p>
             </div>
           </div>
           <div className="flex items-center gap-2 shrink-0">
             <Button
               variant={activeFilter === 'NO_ROUTE' ? 'primary' : 'danger'}
-              size="xs"
+              size="sm"
               onClick={() => onFilterChange(activeFilter === 'NO_ROUTE' ? 'ALL' : 'NO_ROUTE')}
             >
-              {activeFilter === 'NO_ROUTE' ? 'Show All' : `View Unassigned (${noRouteCount})`}
+              {activeFilter === 'NO_ROUTE' ? 'Show all' : `Filter unassigned (${noRouteCount})`}
             </Button>
-            <Button variant="secondary" size="xs" onClick={onOpenRoutesTab}>
-              <RouteIcon className="w-3.5 h-3.5" />
-              Assign Routes
+            <Button variant="secondary" size="sm" onClick={onOpenRoutesTab}>
+              <RouteIcon className="w-4 h-4" aria-hidden="true" />
+              Manage routes
             </Button>
           </div>
         </div>
       )}
 
-      {/* Map + Daily Deliveries Split */}
+      {/* Map + Daily Deliveries Split (list gets generous 6 cols on xl so names never cramp!) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         {swapSplitPanels ? (
           <>
-            <div className="lg:col-span-5">{queuePanelNode}</div>
-            <div className="lg:col-span-7">{mapPanelNode}</div>
+            <div className="lg:col-span-6">{queuePanelNode}</div>
+            <div className="lg:col-span-6">{mapPanelNode}</div>
           </>
         ) : (
           <>
-            <div className="lg:col-span-7">{mapPanelNode}</div>
-            <div className="lg:col-span-5">{queuePanelNode}</div>
+            <div className="lg:col-span-6">{mapPanelNode}</div>
+            <div className="lg:col-span-6">{queuePanelNode}</div>
           </>
         )}
       </div>
@@ -797,17 +851,18 @@ export const DispatchWorkspace: React.FC<DispatchWorkspaceProps> = ({
       {dailyRouteAssignmentPanel}
 
       {/* Drivers on Route */}
-      <section className="space-y-3">
+      <section className="space-y-3" aria-label="Drivers on route">
         <div className="px-0.5">
           <h2
-            className="font-bold tracking-[-0.015em] flex items-center gap-2"
-            style={{ fontSize: 'var(--text-title)', color: 'var(--text-heading)' }}
+            className="font-bold tracking-[-0.01em] flex items-center gap-2"
+            style={{ fontSize: 'var(--font-size-title)', color: 'var(--text-heading)' }}
           >
-            <Truck className="w-4 h-4 text-[var(--accent-primary-vivid)]" />
-            <span>Drivers on Route ({selectedDate})</span>
+            <Truck className="w-5 h-5 text-[var(--accent-primary-text)]" aria-hidden="true" />
+            <span>Drivers on Route · {displayDate}</span>
           </h2>
-          <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-            Each driver&apos;s daily stops are the intersection of their assigned route and scheduled deliveries for {selectedDate}
+          <p className="text-sm mt-0.5" style={{ color: 'var(--text-muted)' }}>
+            Each driver&apos;s daily stops are derived from their assigned route plus any single-day
+            transfers. Use arrow buttons or drag to reorder stops.
           </p>
         </div>
 
@@ -824,7 +879,7 @@ export const DispatchWorkspace: React.FC<DispatchWorkspaceProps> = ({
             const drvUnitsRemaining = drvStops
               .filter((a) => !a.isDelivered)
               .reduce((s, a) => s + a.total, 0);
-            const driverColor = drv.color || '#276EF1';
+            const driverColor = drv.color || '#2563EB';
 
             return (
               <div
@@ -848,217 +903,217 @@ export const DispatchWorkspace: React.FC<DispatchWorkspaceProps> = ({
                   dragOverDriverId === drv.id ? 'drop-zone-active' : ''
                 }`}
               >
-              <GlassPanel
-                title={
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span
-                      className="w-3 h-3 rounded-full border border-white shrink-0"
-                      style={{ backgroundColor: driverColor }}
-                    />
-                    <span>{drv.name}</span>
-                    {assignedRoute ? (
-                      <Badge tone="info">
-                        <RouteIcon className="w-3 h-3" />
-                        {assignedRoute.name}
-                      </Badge>
-                    ) : (
-                      <Badge tone="neutral">No route assigned</Badge>
-                    )}
-                    {drv.isOnline ? (
-                      <Badge tone="success" dot pulse>
-                        Live GPS
-                      </Badge>
-                    ) : (
-                      <Badge tone="neutral">Offline</Badge>
-                    )}
-                  </div>
-                }
-                subtitle={`${drv.car || 'No Vehicle'} · ${drv.contact}`}
-                headerRight={
-                  <div className="flex items-center gap-1.5">
-                    <label
-                      title="Change driver's map & route color"
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl surface-elevated border border-[var(--border-subtle)] hover:border-[var(--border-strong)] text-xs font-semibold cursor-pointer"
-                      style={{ color: 'var(--text-heading)' }}
-                    >
-                      <Palette className="w-3.5 h-3.5" style={{ color: driverColor }} />
-                      <span className="hidden sm:inline">Color</span>
-                      <input
-                        type="color"
-                        aria-label={`Change color for ${drv.name}`}
-                        value={driverColor}
-                        onChange={(e) => onChangeDriverColor(drv.id, e.target.value)}
-                        className="w-4 h-4 rounded cursor-pointer border-0 bg-transparent"
-                      />
-                    </label>
-
-                    {drvTotal > 1 && (
-                      <button
-                        type="button"
-                        onClick={() => onOptimizeDriver(drv.id)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold text-white cursor-pointer hover:opacity-90 transition shadow-sm"
+                <GlassPanel
+                  title={
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span
+                        className="w-3.5 h-3.5 rounded-full border-2 border-white shrink-0 shadow-sm"
                         style={{ backgroundColor: driverColor }}
-                      >
-                        <Compass className="w-3.5 h-3.5" />
-                        <span>Optimize</span>
-                      </button>
-                    )}
-                  </div>
-                }
-                bodyClassName="p-4 space-y-3.5"
-              >
-                <div className="p-3 rounded-xl surface-elevated border border-[var(--border-subtle)] space-y-2">
-                  <div className="flex items-center justify-between text-xs gap-2 tabular-nums">
-                    <span className="font-semibold" style={{ color: 'var(--text-heading)' }}>
-                      Progress: {drvDone} / {drvTotal} stops ({drvPct}%)
-                    </span>
-                    <span className="font-bold shrink-0" style={{ color: driverColor }}>
-                      {drvUnitsRemaining} / {drvUnitsTotal} units left
-                    </span>
-                  </div>
-                  <div className="w-full h-2 bg-[var(--surface-subtle)] rounded-full overflow-hidden">
-                    <div
-                      className="h-full rounded-full transition-all duration-500"
-                      style={{
-                        width: `${drvPct}%`,
-                        backgroundColor: driverColor
-                      }}
-                    />
-                  </div>
-                </div>
-
-                <div className="space-y-2 max-h-[320px] overflow-y-auto pr-0.5">
-                  {drvStops.length === 0 ? (
-                    <div
-                      className="p-6 rounded-xl border-2 border-dashed border-[var(--border-subtle)] text-center text-xs font-medium"
-                      style={{ color: 'var(--text-muted)' }}
-                    >
-                      {assignedRoute
-                        ? `Route "${assignedRoute.name}" has ${assignedRoute.kindergartenCount} kindergartens, but 0 are scheduled for ${selectedDate}.`
-                        : `Assign a route to ${drv.name.split(' ')[0]} above for ${selectedDate}.`}
+                        aria-hidden="true"
+                      />
+                      <span>{drv.name}</span>
+                      {assignedRoute ? (
+                        <Badge tone="info">
+                          <RouteIcon className="w-3.5 h-3.5" aria-hidden="true" />
+                          {assignedRoute.name}
+                        </Badge>
+                      ) : (
+                        <Badge tone="neutral">No route assigned</Badge>
+                      )}
+                      {drv.isOnline ? (
+                        <Badge tone="success" dot pulse>
+                          Live GPS
+                        </Badge>
+                      ) : (
+                        <Badge tone="neutral">Offline</Badge>
+                      )}
                     </div>
-                  ) : (
-                    drvStops.map((stop, idx) => {
-                      const k = stop.kindergarten;
-                      return (
-                        <div
-                          key={stop.id}
-                          draggable
-                          onDragStart={(e) => {
-                            e.dataTransfer.effectAllowed = 'move';
-                            e.dataTransfer.setData('text/plain', String(stop.id));
-                            setDraggedStopId(stop.id);
-                          }}
-                          onDragEnd={() => {
-                            setDraggedStopId(null);
-                            setDragOverStopId(null);
-                          }}
-                          onDragOver={(e) => {
-                            e.preventDefault();
-                            setDragOverStopId(stop.id);
-                          }}
-                          onDrop={(e) => {
-                            e.preventDefault();
-                            e.stopPropagation();
-                            handleDropReorderWithinDriver(stop);
-                          }}
-                          className={`p-3 rounded-xl surface-elevated border border-[var(--border-subtle)] flex flex-wrap sm:flex-nowrap items-center justify-between gap-2.5 cursor-grab active:cursor-grabbing ${
-                            stop.isDelivered ? 'opacity-65 bg-[var(--status-success-soft)]/35' : ''
-                          }`}
-                        >
-                          <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                            <span
-                              className="w-7 h-7 rounded-lg flex items-center justify-center text-xs font-bold text-white shrink-0 tabular-nums"
-                              style={{
-                                backgroundColor: stop.isDelivered ? '#10B981' : driverColor
-                              }}
-                            >
-                              {stop.isDelivered ? '✓' : `#${stop.sequenceOrder || idx + 1}`}
-                            </span>
+                  }
+                  subtitle={`${drv.car || 'No vehicle'} · ${drv.contact}`}
+                  headerRight={
+                    <div className="flex items-center gap-2">
+                      <label
+                        title={`Change route color for ${drv.name}`}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1.5 min-h-[34px] rounded-lg surface-elevated border border-[var(--border-strong)] hover:bg-[var(--surface-hover)] text-xs font-semibold cursor-pointer"
+                        style={{ color: 'var(--text-heading)' }}
+                      >
+                        <Palette className="w-3.5 h-3.5" style={{ color: driverColor }} aria-hidden="true" />
+                        <span className="hidden sm:inline">Color</span>
+                        <input
+                          type="color"
+                          aria-label={`Change route color for ${drv.name}`}
+                          value={driverColor}
+                          onChange={(e) => onChangeDriverColor(drv.id, e.target.value)}
+                          className="w-4 h-4 rounded cursor-pointer border-0 bg-transparent"
+                        />
+                      </label>
 
-                            <div className="min-w-0">
-                              <div
-                                className={`text-xs font-bold truncate ${
-                                  stop.isDelivered ? 'line-through' : ''
-                                }`}
-                                style={{ color: 'var(--text-heading)' }}
+                      {drvTotal > 1 && (
+                        <Button
+                          variant="secondary"
+                          size="xs"
+                          onClick={() => onOptimizeDriver(drv.id)}
+                        >
+                          <Compass className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>Optimize</span>
+                        </Button>
+                      )}
+                    </div>
+                  }
+                  bodyClassName="p-4 space-y-3"
+                >
+                  {/* Progress Summary Strip (no redundant nested card border) */}
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between text-sm gap-2 tabular-nums">
+                      <span className="font-semibold" style={{ color: 'var(--text-heading)' }}>
+                        {drvDone} of {drvTotal} stops delivered ({drvPct}%)
+                      </span>
+                      <span className="font-semibold shrink-0" style={{ color: 'var(--text-muted)' }}>
+                        {drvUnitsRemaining} / {drvUnitsTotal} units left
+                      </span>
+                    </div>
+                    <div className="w-full h-2 bg-[var(--surface-subtle)] rounded-full overflow-hidden">
+                      <div
+                        className="h-full rounded-full transition-all duration-300"
+                        style={{
+                          width: `${drvPct}%`,
+                          backgroundColor: driverColor
+                        }}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="divide-y divide-[var(--border-subtle)] border-t border-[var(--border-subtle)] max-h-[360px] overflow-y-auto">
+                    {drvStops.length === 0 ? (
+                      <div
+                        className="py-6 text-center text-sm font-medium"
+                        style={{ color: 'var(--text-muted)' }}
+                      >
+                        {assignedRoute
+                          ? `Route "${assignedRoute.name}" has ${assignedRoute.kindergartenCount} kindergartens, with 0 scheduled for ${displayDate}.`
+                          : `Assign a route to ${drv.name.split(' ')[0]} above for ${displayDate}.`}
+                      </div>
+                    ) : (
+                      drvStops.map((stop, idx) => {
+                        const k = stop.kindergarten;
+                        return (
+                          <div
+                            key={stop.id}
+                            draggable
+                            onDragStart={(e) => {
+                              e.dataTransfer.effectAllowed = 'move';
+                              e.dataTransfer.setData('text/plain', String(stop.id));
+                              setDraggedStopId(stop.id);
+                            }}
+                            onDragEnd={() => {
+                              setDraggedStopId(null);
+                              setDragOverStopId(null);
+                            }}
+                            onDragOver={(e) => {
+                              e.preventDefault();
+                              setDragOverStopId(stop.id);
+                            }}
+                            onDrop={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              handleDropReorderWithinDriver(stop);
+                            }}
+                            className={`py-3 flex flex-wrap sm:flex-nowrap items-start justify-between gap-3 cursor-grab active:cursor-grabbing ${
+                              stop.isDelivered ? 'opacity-75' : ''
+                            }`}
+                          >
+                            <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                              <span
+                                className="w-7 h-7 rounded-lg flex items-center justify-center text-xs font-bold text-white shrink-0 mt-0.5 tabular-nums"
+                                style={{
+                                  backgroundColor: stop.isDelivered ? '#047857' : driverColor
+                                }}
                               >
-                                {k.name}
-                              </div>
-                              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] mt-0.5 tabular-nums">
-                                {k.contact && (
-                                  <a
-                                    href={`tel:${k.contact}`}
-                                    className="font-semibold hover:underline"
-                                    style={{ color: driverColor }}
-                                  >
-                                    {k.contact}
-                                  </a>
-                                )}
-                                <span style={{ color: 'var(--text-muted)' }}>
-                                  By {stop.deliveryTime || k.time || '—'}
-                                </span>
-                                <span className="font-semibold" style={{ color: 'var(--text-body-color)' }}>
-                                  Tot: {stop.total}
-                                </span>
-                                {stop.isDriverOverride && (
-                                  <span className="px-1.5 py-0.2 rounded-md bg-[var(--status-warning-soft)] text-[var(--status-warning)] font-bold">
-                                    Today only{stop.routeName ? ` (${stop.routeName})` : ''}
+                                {stop.isDelivered ? '✓' : `#${stop.sequenceOrder || idx + 1}`}
+                              </span>
+
+                              <div className="min-w-0 flex-1">
+                                <div
+                                  className={`text-sm font-bold leading-snug break-words ${
+                                    stop.isDelivered ? 'line-through' : ''
+                                  }`}
+                                  style={{ color: 'var(--text-heading)' }}
+                                >
+                                  {k.name}
+                                </div>
+                                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs mt-1 tabular-nums">
+                                  <span style={{ color: 'var(--text-body-color)' }}>
+                                    By <strong>{stop.deliveryTime || k.time || '—'}</strong>
                                   </span>
-                                )}
+                                  <span style={{ color: 'var(--text-body-color)' }}>
+                                    <strong>{stop.total}</strong> units
+                                  </span>
+                                  {k.contact && (
+                                    <a
+                                      href={`tel:${k.contact}`}
+                                      className="font-semibold text-[var(--accent-primary-text)] hover:underline"
+                                    >
+                                      {k.contact}
+                                    </a>
+                                  )}
+                                  {stop.isDriverOverride && (
+                                    <Badge tone="warning">
+                                      Today only{stop.routeName ? ` (${stop.routeName})` : ''}
+                                    </Badge>
+                                  )}
+                                </div>
                               </div>
                             </div>
-                          </div>
 
-                          <div className="flex items-center gap-1 shrink-0 ml-auto">
-                            <button
-                              type="button"
-                              onClick={() => setTransferTarget({ assignment: stop })}
-                              title="Send to another driver or move to another route"
-                              aria-label={`Send ${k.name} to another driver`}
-                              className="p-1.5 rounded-lg surface-card border border-[var(--border-subtle)] hover:border-[var(--accent-primary)] cursor-pointer"
-                            >
-                              <ArrowRightLeft className="w-3 h-3 text-[var(--accent-primary-vivid)]" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => onMoveStop(drv.id, idx, -1)}
-                              disabled={idx === 0}
-                              aria-label="Move stop up"
-                              className="p-1.5 rounded-lg surface-card border border-[var(--border-subtle)] hover:border-[var(--accent-primary)] disabled:opacity-30 cursor-pointer"
-                            >
-                              <ArrowUp className="w-3 h-3" style={{ color: 'var(--text-heading)' }} />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => onMoveStop(drv.id, idx, 1)}
-                              disabled={idx === drvStops.length - 1}
-                              aria-label="Move stop down"
-                              className="p-1.5 rounded-lg surface-card border border-[var(--border-subtle)] hover:border-[var(--accent-primary)] disabled:opacity-30 cursor-pointer"
-                            >
-                              <ArrowDown className="w-3 h-3" style={{ color: 'var(--text-heading)' }} />
-                            </button>
-                            <Button
-                              variant={stop.isDelivered ? 'success' : 'secondary'}
-                              size="xs"
-                              onClick={() => onToggleDelivered(stop)}
-                            >
-                              {stop.isDelivered ? 'Done' : 'Deliver'}
-                            </Button>
+                            <div className="flex items-center gap-1.5 shrink-0 ml-auto">
+                              <button
+                                type="button"
+                                onClick={() => setTransferTarget({ assignment: stop })}
+                                title={`Send ${k.name} to another driver or route`}
+                                aria-label={`Send ${k.name} to another driver`}
+                                className="min-h-[34px] min-w-[34px] inline-flex items-center justify-center rounded-lg surface-elevated border border-[var(--border-strong)] hover:bg-[var(--surface-hover)] cursor-pointer"
+                              >
+                                <ArrowRightLeft className="w-3.5 h-3.5 text-[var(--accent-primary-text)]" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => onMoveStop(drv.id, idx, -1)}
+                                disabled={idx === 0}
+                                aria-label={`Move ${k.name} up`}
+                                className="min-h-[34px] min-w-[34px] inline-flex items-center justify-center rounded-lg surface-elevated border border-[var(--border-strong)] hover:bg-[var(--surface-hover)] disabled:opacity-35 cursor-pointer"
+                              >
+                                <ArrowUp className="w-3.5 h-3.5" style={{ color: 'var(--text-heading)' }} />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => onMoveStop(drv.id, idx, 1)}
+                                disabled={idx === drvStops.length - 1}
+                                aria-label={`Move ${k.name} down`}
+                                className="min-h-[34px] min-w-[34px] inline-flex items-center justify-center rounded-lg surface-elevated border border-[var(--border-strong)] hover:bg-[var(--surface-hover)] disabled:opacity-35 cursor-pointer"
+                              >
+                                <ArrowDown className="w-3.5 h-3.5" style={{ color: 'var(--text-heading)' }} />
+                              </button>
+                              <Button
+                                variant={stop.isDelivered ? 'success' : 'secondary'}
+                                size="xs"
+                                onClick={() => onToggleDelivered(stop)}
+                              >
+                                {stop.isDelivered ? 'Delivered' : 'Mark done'}
+                              </Button>
+                            </div>
                           </div>
-                        </div>
-                      );
-                    })
-                  )}
-                </div>
-              </GlassPanel>
+                        );
+                      })
+                    )}
+                  </div>
+                </GlassPanel>
               </div>
             );
           })}
         </div>
       </section>
 
-      {/* Assign Kindergarten to Route Modal (from Map Card or Delivery List) */}
+      {/* Assign Kindergarten to Route Modal */}
       <AssignKindergartenRouteModal
         assignment={assignRouteTarget}
         routes={routes}
@@ -1069,7 +1124,7 @@ export const DispatchWorkspace: React.FC<DispatchWorkspaceProps> = ({
         onOpenRoutesTab={onOpenRoutesTab}
       />
 
-      {/* Send Kindergarten to Another Driver Modal (Today Only vs Move Permanently to Route) */}
+      {/* Send Kindergarten to Another Driver Modal */}
       <SendToDriverModal
         assignment={transferTarget?.assignment ?? null}
         initialDriverId={transferTarget?.initialDriverId}

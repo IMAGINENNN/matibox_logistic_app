@@ -6,15 +6,16 @@ import { Button } from '../ui/Button';
 import { Badge } from '../ui/Badge';
 import { EmptyState } from '../ui/EmptyState';
 
+// Distinct driver route identification palette — deliberately avoids error red and warning amber
 export const DRIVER_COLOR_SWATCHES = [
-  '#276EF1',
-  '#A855F7',
-  '#EC4899',
-  '#06B6D4',
-  '#F97316',
-  '#EAB308',
-  '#14B8A6',
-  '#6366F1'
+  '#2563EB',
+  '#7C3AED',
+  '#0D9488',
+  '#DB2777',
+  '#0284C7',
+  '#4F46E5',
+  '#059669',
+  '#9333EA'
 ];
 
 interface DriversViewProps {
@@ -37,17 +38,17 @@ export const DriversView: React.FC<DriversViewProps> = ({
   return (
     <GlassPanel
       title={`Delivery Drivers (${drivers.length})`}
-      subtitle="Manage driver accounts, route map colors, live GPS status, and route progress"
+      subtitle="Manage driver accounts, distinct map route colors, live GPS status, and delivery progress"
       bodyClassName="p-0"
     >
       {drivers.length === 0 ? (
         <EmptyState
           icon={<Users className="w-5 h-5" />}
-          title="No drivers registered"
-          description="Create a driver account so they can sign in, share live GPS, and claim delivery stops."
+          title="No drivers found"
+          description="Create a driver account so they can sign in, share live GPS, and complete daily routes."
           action={
             <Button variant="primary" size="sm" onClick={onCreate}>
-              Add Driver
+              Add driver
             </Button>
           }
         />
@@ -58,27 +59,32 @@ export const DriversView: React.FC<DriversViewProps> = ({
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr
-                  className="border-b border-[var(--border-subtle)] text-[11px] font-semibold uppercase tracking-wider surface-elevated"
-                  style={{ color: 'var(--text-muted)' }}
+                  className="border-b border-[var(--border-subtle)] text-[13px] font-semibold surface-elevated"
+                  style={{ color: 'var(--text-body-color)' }}
                 >
-                  <th className="py-3 px-4">Driver & Status</th>
+                  <th className="py-3 px-4">Driver &amp; Status</th>
                   <th className="py-3 px-4">Map Route Color</th>
                   <th className="py-3 px-4">Contact</th>
                   <th className="py-3 px-4">Vehicle</th>
-                  <th className="py-3 px-4">Today's Route</th>
-                  <th className="py-3 px-4 text-right">Actions</th>
+                  <th className="py-3 px-4 whitespace-nowrap">Daily Progress</th>
+                  <th className="py-3 px-4 text-right whitespace-nowrap">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--border-subtle)] text-sm">
                 {drivers.map((drv) => {
                   const drvStops = assignments.filter((a) => a.driverId === drv.id);
                   const drvDone = drvStops.filter((a) => a.isDelivered).length;
-                  const drvColor = drv.color || '#276EF1';
+                  const drvColor = drv.color || '#2563EB';
 
                   return (
-                    <tr key={drv.id} className="hover:bg-[var(--surface-hover)]/45 transition-colors">
-                      <td className="py-3.5 px-4">
-                        <div className="flex items-center gap-2">
+                    <tr key={drv.id} className="hover:bg-[var(--surface-hover)]/40 transition-colors">
+                      <td className="py-3.5 px-4 align-top">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span
+                            className="w-3 h-3 rounded-full shrink-0"
+                            style={{ backgroundColor: drvColor }}
+                            aria-hidden="true"
+                          />
                           <span className="font-semibold" style={{ color: 'var(--text-heading)' }}>
                             {drv.name}
                           </span>
@@ -90,32 +96,41 @@ export const DriversView: React.FC<DriversViewProps> = ({
                             <Badge tone="neutral">Offline</Badge>
                           )}
                         </div>
-                        {drv.isOnline && drv.lastLatitude && drv.lastLongitude && (
-                          <div className="text-[11px] text-[var(--status-success)] mt-0.5 tabular-nums">
+                        {drv.isOnline && drv.lastLatitude != null && drv.lastLongitude != null && (
+                          <div className="text-xs text-[var(--status-success-text)] mt-1 tabular-nums">
                             {drv.lastLatitude.toFixed(4)}, {drv.lastLongitude.toFixed(4)}
                           </div>
                         )}
                       </td>
-                      <td className="py-3.5 px-4">
-                        <div className="flex items-center gap-2">
-                          <input
-                            type="color"
-                            aria-label={`Route color for ${drv.name}`}
-                            value={drvColor}
-                            onChange={(e) => onChangeColor(drv.id, e.target.value)}
-                            className="w-7 h-7 rounded-lg cursor-pointer border border-[var(--border-strong)] bg-transparent"
-                          />
-                          <div className="flex items-center gap-1">
+                      <td className="py-3.5 px-4 align-top">
+                        <div className="flex items-center gap-2.5 flex-wrap">
+                          <label className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg surface-elevated border border-[var(--border-strong)] cursor-pointer">
+                            <input
+                              type="color"
+                              aria-label={`Custom route color for ${drv.name}`}
+                              value={drvColor}
+                              onChange={(e) => onChangeColor(drv.id, e.target.value)}
+                              className="w-5 h-5 rounded cursor-pointer border-0 bg-transparent"
+                            />
+                            <span
+                              className="text-xs font-mono font-semibold"
+                              style={{ color: 'var(--text-heading)' }}
+                            >
+                              {drvColor.toUpperCase()}
+                            </span>
+                          </label>
+                          <div className="flex items-center gap-1.5">
                             {DRIVER_COLOR_SWATCHES.slice(0, 5).map((sw) => (
                               <button
                                 key={sw}
                                 type="button"
                                 aria-label={`Set ${drv.name} color to ${sw}`}
+                                aria-pressed={drvColor.toLowerCase() === sw.toLowerCase()}
                                 onClick={() => onChangeColor(drv.id, sw)}
-                                className={`w-4 h-4 rounded-full border cursor-pointer transition ${
-                                  drvColor === sw
-                                    ? 'border-white scale-110 ring-2 ring-[var(--accent-primary)]'
-                                    : 'border-transparent opacity-70 hover:opacity-100'
+                                className={`w-5 h-5 rounded-full border cursor-pointer transition ${
+                                  drvColor.toLowerCase() === sw.toLowerCase()
+                                    ? 'border-white ring-2 ring-[var(--accent-primary)] scale-110'
+                                    : 'border-black/20 opacity-85 hover:opacity-100'
                                 }`}
                                 style={{ backgroundColor: sw }}
                               />
@@ -123,37 +138,43 @@ export const DriversView: React.FC<DriversViewProps> = ({
                           </div>
                         </div>
                       </td>
-                      <td className="py-3.5 px-4 text-xs">
-                        <div style={{ color: 'var(--text-body-color)' }}>{drv.email}</div>
-                        <a
-                          href={`tel:${drv.contact}`}
-                          className="inline-flex items-center gap-1 font-semibold text-[var(--accent-primary-vivid)] hover:underline mt-0.5 tabular-nums"
-                        >
-                          <Phone className="w-3 h-3" />
-                          {drv.contact}
-                        </a>
+                      <td className="py-3.5 px-4 align-top">
+                        <div className="text-sm" style={{ color: 'var(--text-body-color)' }}>
+                          {drv.email}
+                        </div>
+                        {drv.contact && (
+                          <a
+                            href={`tel:${drv.contact}`}
+                            className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[var(--accent-primary-text)] hover:underline mt-0.5 tabular-nums"
+                          >
+                            <Phone className="w-3.5 h-3.5" aria-hidden="true" />
+                            {drv.contact}
+                          </a>
+                        )}
                       </td>
-                      <td className="py-3.5 px-4">
+                      <td className="py-3.5 px-4 align-top">
                         <Badge tone="neutral">
-                          <Truck className="w-3.5 h-3.5" style={{ color: drvColor }} />
-                          {drv.car || 'Unassigned Vehicle'}
+                          <Truck className="w-3.5 h-3.5 shrink-0" style={{ color: drvColor }} aria-hidden="true" />
+                          <span>{drv.car || 'Unassigned vehicle'}</span>
                         </Badge>
                       </td>
                       <td
-                        className="py-3.5 px-4 text-xs font-bold tabular-nums"
+                        className="py-3.5 px-4 align-top text-sm font-semibold tabular-nums whitespace-nowrap"
                         style={{ color: 'var(--text-heading)' }}
                       >
                         {drvDone} / {drvStops.length} delivered
                       </td>
-                      <td className="py-3.5 px-4 text-right whitespace-nowrap space-x-2">
-                        <Button variant="secondary" size="xs" onClick={() => onEdit(drv)}>
-                          <Edit3 className="w-3.5 h-3.5" />
-                          Edit
-                        </Button>
-                        <Button variant="danger" size="xs" onClick={() => onDelete(drv)}>
-                          <Trash2 className="w-3.5 h-3.5" />
-                          Delete
-                        </Button>
+                      <td className="py-3.5 px-4 align-top text-right whitespace-nowrap">
+                        <div className="inline-flex items-center gap-2">
+                          <Button variant="secondary" size="xs" onClick={() => onEdit(drv)}>
+                            <Edit3 className="w-3.5 h-3.5" aria-hidden="true" />
+                            Edit
+                          </Button>
+                          <Button variant="danger" size="xs" onClick={() => onDelete(drv)}>
+                            <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                            Delete
+                          </Button>
+                        </div>
                       </td>
                     </tr>
                   );
@@ -167,7 +188,7 @@ export const DriversView: React.FC<DriversViewProps> = ({
             {drivers.map((drv) => {
               const drvStops = assignments.filter((a) => a.driverId === drv.id);
               const drvDone = drvStops.filter((a) => a.isDelivered).length;
-              const drvColor = drv.color || '#276EF1';
+              const drvColor = drv.color || '#2563EB';
 
               return (
                 <div key={drv.id} className="p-4 space-y-3">
@@ -175,43 +196,46 @@ export const DriversView: React.FC<DriversViewProps> = ({
                     <div className="min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
                         <span
-                          className="w-3 h-3 rounded-full border border-white shrink-0"
+                          className="w-3 h-3 rounded-full shrink-0"
                           style={{ backgroundColor: drvColor }}
+                          aria-hidden="true"
                         />
-                        <h3 className="text-sm font-bold" style={{ color: 'var(--text-heading)' }}>
+                        <h3 className="text-base font-bold" style={{ color: 'var(--text-heading)' }}>
                           {drv.name}
                         </h3>
                         {drv.isOnline ? (
                           <Badge tone="success" dot pulse>
-                            <Radio className="w-2.5 h-2.5" />
+                            <Radio className="w-3 h-3" aria-hidden="true" />
                             Live GPS
                           </Badge>
                         ) : (
                           <Badge tone="neutral">Offline</Badge>
                         )}
                       </div>
-                      <p className="text-xs mt-0.5 truncate" style={{ color: 'var(--text-muted)' }}>
+                      <p className="text-sm mt-0.5 break-all" style={{ color: 'var(--text-muted)' }}>
                         {drv.email}
                       </p>
-                      <a
-                        href={`tel:${drv.contact}`}
-                        className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--accent-primary-vivid)] hover:underline mt-0.5 tabular-nums"
-                      >
-                        <Phone className="w-3 h-3" />
-                        {drv.contact}
-                      </a>
+                      {drv.contact && (
+                        <a
+                          href={`tel:${drv.contact}`}
+                          className="inline-flex items-center gap-1.5 text-sm font-semibold text-[var(--accent-primary-text)] hover:underline mt-0.5 tabular-nums"
+                        >
+                          <Phone className="w-3.5 h-3.5" aria-hidden="true" />
+                          {drv.contact}
+                        </a>
+                      )}
                     </div>
                     <span
-                      className="text-xs font-bold tabular-nums shrink-0"
+                      className="text-sm font-bold tabular-nums shrink-0"
                       style={{ color: 'var(--text-heading)' }}
                     >
                       {drvDone}/{drvStops.length} done
                     </span>
                   </div>
 
-                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                    <div className="flex items-center gap-2">
-                      <label className="inline-flex items-center gap-1.5 text-xs font-semibold surface-elevated border border-[var(--border-subtle)] rounded-xl px-2.5 py-1.5 cursor-pointer">
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--border-subtle)]">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <label className="inline-flex items-center gap-2 text-xs font-semibold surface-elevated border border-[var(--border-strong)] rounded-lg px-2.5 py-1.5 cursor-pointer">
                         <input
                           type="color"
                           aria-label={`Route color for ${drv.name}`}
@@ -219,17 +243,17 @@ export const DriversView: React.FC<DriversViewProps> = ({
                           onChange={(e) => onChangeColor(drv.id, e.target.value)}
                           className="w-4 h-4 rounded cursor-pointer border-0 bg-transparent"
                         />
-                        <span style={{ color: 'var(--text-heading)' }}>Route Color</span>
+                        <span style={{ color: 'var(--text-heading)' }}>Route color</span>
                       </label>
-                      <Badge tone="neutral" className="max-w-[180px] truncate">
-                        <Truck className="w-3 h-3 shrink-0" style={{ color: drvColor }} />
-                        <span className="truncate">{drv.car || 'No Car'}</span>
+                      <Badge tone="neutral">
+                        <Truck className="w-3.5 h-3.5 shrink-0" style={{ color: drvColor }} aria-hidden="true" />
+                        <span>{drv.car || 'No vehicle'}</span>
                       </Badge>
                     </div>
 
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex items-center gap-2">
                       <Button variant="secondary" size="xs" onClick={() => onEdit(drv)}>
-                        <Edit3 className="w-3.5 h-3.5" />
+                        <Edit3 className="w-3.5 h-3.5" aria-hidden="true" />
                         Edit
                       </Button>
                       <Button
@@ -238,7 +262,8 @@ export const DriversView: React.FC<DriversViewProps> = ({
                         aria-label={`Delete ${drv.name}`}
                         onClick={() => onDelete(drv)}
                       >
-                        <Trash2 className="w-3.5 h-3.5" />
+                        <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                        Delete
                       </Button>
                     </div>
                   </div>

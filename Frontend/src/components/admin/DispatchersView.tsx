@@ -26,8 +26,8 @@ export const DispatchersView: React.FC<DispatchersViewProps> = ({
       title={`Dispatchers (${dispatchers.length})`}
       subtitle={
         isMasterAdmin
-          ? 'Dispatchers share full operational control except creating or removing dispatchers'
-          : 'Signed in as Dispatcher · Only the Master Administrator can manage dispatchers'
+          ? 'Dispatchers share full operational control except creating or removing dispatcher accounts'
+          : 'Signed in as Dispatcher · Only the Master Administrator can manage dispatcher accounts'
       }
       bodyClassName="p-0"
     >
@@ -43,7 +43,7 @@ export const DispatchersView: React.FC<DispatchersViewProps> = ({
           action={
             isMasterAdmin ? (
               <Button variant="primary" size="sm" onClick={onCreate}>
-                Add Dispatcher
+                Add dispatcher
               </Button>
             ) : undefined
           }
@@ -55,32 +55,34 @@ export const DispatchersView: React.FC<DispatchersViewProps> = ({
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr
-                  className="border-b border-[var(--border-subtle)] text-[11px] font-semibold uppercase tracking-wider surface-elevated"
-                  style={{ color: 'var(--text-muted)' }}
+                  className="border-b border-[var(--border-subtle)] text-[13px] font-semibold surface-elevated"
+                  style={{ color: 'var(--text-body-color)' }}
                 >
                   <th className="py-3 px-4">Dispatcher Name</th>
                   <th className="py-3 px-4">Email</th>
                   <th className="py-3 px-4">Phone Contact</th>
                   <th className="py-3 px-4">Permissions</th>
-                  {isMasterAdmin && <th className="py-3 px-4 text-right">Actions</th>}
+                  {isMasterAdmin && (
+                    <th className="py-3 px-4 text-right whitespace-nowrap">Actions</th>
+                  )}
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--border-subtle)] text-sm">
                 {dispatchers.map((disp) => (
-                  <tr key={disp.id} className="hover:bg-[var(--surface-hover)]/45 transition-colors">
+                  <tr key={disp.id} className="hover:bg-[var(--surface-hover)]/40 transition-colors">
                     <td className="py-3.5 px-4 font-semibold" style={{ color: 'var(--text-heading)' }}>
                       {disp.name}
                     </td>
-                    <td className="py-3.5 px-4 text-xs" style={{ color: 'var(--text-body-color)' }}>
+                    <td className="py-3.5 px-4" style={{ color: 'var(--text-body-color)' }}>
                       {disp.email}
                     </td>
-                    <td className="py-3.5 px-4 text-xs font-semibold tabular-nums">
+                    <td className="py-3.5 px-4 tabular-nums">
                       {disp.contact ? (
                         <a
                           href={`tel:${disp.contact}`}
-                          className="inline-flex items-center gap-1 text-[var(--accent-primary-vivid)] hover:underline"
+                          className="inline-flex items-center gap-1.5 font-semibold text-[var(--accent-primary-text)] hover:underline"
                         >
-                          <Phone className="w-3 h-3" />
+                          <Phone className="w-3.5 h-3.5" aria-hidden="true" />
                           {disp.contact}
                         </a>
                       ) : (
@@ -89,20 +91,22 @@ export const DispatchersView: React.FC<DispatchersViewProps> = ({
                     </td>
                     <td className="py-3.5 px-4">
                       <Badge tone="accent">
-                        <ShieldCheck className="w-3.5 h-3.5" />
-                        Dispatcher Access
+                        <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
+                        Dispatcher access
                       </Badge>
                     </td>
                     {isMasterAdmin && (
-                      <td className="py-3.5 px-4 text-right whitespace-nowrap space-x-2">
-                        <Button variant="secondary" size="xs" onClick={() => onEdit(disp)}>
-                          <Edit3 className="w-3.5 h-3.5" />
-                          Edit
-                        </Button>
-                        <Button variant="danger" size="xs" onClick={() => onDelete(disp)}>
-                          <Trash2 className="w-3.5 h-3.5" />
-                          Delete
-                        </Button>
+                      <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center gap-2">
+                          <Button variant="secondary" size="xs" onClick={() => onEdit(disp)}>
+                            <Edit3 className="w-3.5 h-3.5" aria-hidden="true" />
+                            Edit
+                          </Button>
+                          <Button variant="danger" size="xs" onClick={() => onDelete(disp)}>
+                            <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                            Delete
+                          </Button>
+                        </div>
                       </td>
                     )}
                   </tr>
@@ -117,36 +121,36 @@ export const DispatchersView: React.FC<DispatchersViewProps> = ({
               <div key={disp.id} className="p-4 space-y-2.5">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <h3 className="text-sm font-bold" style={{ color: 'var(--text-heading)' }}>
+                    <h3 className="text-base font-bold" style={{ color: 'var(--text-heading)' }}>
                       {disp.name}
                     </h3>
-                    <p className="text-xs truncate" style={{ color: 'var(--text-muted)' }}>
+                    <p className="text-sm break-all" style={{ color: 'var(--text-muted)' }}>
                       {disp.email}
                     </p>
                     {disp.contact && (
                       <a
                         href={`tel:${disp.contact}`}
-                        className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--accent-primary-vivid)] hover:underline mt-0.5 tabular-nums"
+                        className="inline-flex items-center gap-1.5 text-sm font-semibold text-[var(--accent-primary-text)] hover:underline mt-0.5 tabular-nums"
                       >
-                        <Phone className="w-3 h-3" />
+                        <Phone className="w-3.5 h-3.5" aria-hidden="true" />
                         {disp.contact}
                       </a>
                     )}
                   </div>
                   <Badge tone="accent" className="shrink-0">
-                    <ShieldCheck className="w-3 h-3" />
+                    <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
                     Dispatcher
                   </Badge>
                 </div>
 
                 {isMasterAdmin && (
-                  <div className="flex items-center justify-end gap-1.5 pt-1">
+                  <div className="flex items-center justify-end gap-2 pt-2 border-t border-[var(--border-subtle)]">
                     <Button variant="secondary" size="xs" onClick={() => onEdit(disp)}>
-                      <Edit3 className="w-3.5 h-3.5" />
+                      <Edit3 className="w-3.5 h-3.5" aria-hidden="true" />
                       Edit
                     </Button>
                     <Button variant="danger" size="xs" onClick={() => onDelete(disp)}>
-                      <Trash2 className="w-3.5 h-3.5" />
+                      <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                       Delete
                     </Button>
                   </div>

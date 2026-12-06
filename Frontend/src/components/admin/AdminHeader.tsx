@@ -1,17 +1,21 @@
 import React from 'react';
 import {
   Calendar,
+  ChevronLeft,
+  ChevronRight,
   FileUp,
   LogOut,
   Moon,
   Radio,
-  RefreshCw,
+  RotateCcw,
   Search,
   Sun,
   X
 } from 'lucide-react';
 import { User } from '../../types';
+import { formatDisplayDate, getTodayInOslo, shiftIsoDate } from '../../utils/date';
 import { MatiboxLogo } from '../MatiboxLogo';
+import { Button } from '../ui/Button';
 
 interface AdminHeaderProps {
   user: User | null;
@@ -40,54 +44,69 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
   onOpenRefreshConfirm,
   onLogout
 }) => {
+  const todayInOslo = getTodayInOslo();
+  const isToday = selectedDate === todayInOslo;
+  const formattedDate = formatDisplayDate(selectedDate);
+
   return (
-    <header className="sticky top-0 z-40 px-2.5 sm:px-6 pt-2 sm:pt-3">
-      <div className="max-w-[1440px] mx-auto glass-floating-strong rounded-2xl sm:rounded-3xl px-3 sm:px-5 py-2.5 sm:py-3 space-y-2.5 lg:space-y-0 lg:flex lg:items-center lg:justify-between lg:gap-4">
-        {/* Top Row (Mobile & Desktop): Brand + Quick Actions */}
-        <div className="flex items-center justify-between gap-2 min-w-0">
+    <header className="sticky top-0 z-40 surface-header">
+      <div className="max-w-[1440px] mx-auto px-3 sm:px-6 py-2.5 sm:py-3 space-y-2.5">
+        {/* Row 1: Brand + Primary Actions + Account Controls */}
+        <div className="flex items-center justify-between gap-3 min-w-0">
           <div className="min-w-0">
             <div className="hidden sm:block">
               <MatiboxLogo
                 size="md"
                 subtitle="Central Dispatch · Maridalsveien 300"
                 badge={user?.role || 'Admin'}
-                darkText={theme === 'dark'}
               />
             </div>
             <div className="sm:hidden">
-              <MatiboxLogo
-                size="sm"
-                subtitle={user?.role === 'Dispatcher' ? 'Dispatcher' : 'Admin Dispatch'}
-                darkText={theme === 'dark'}
-              />
+              <MatiboxLogo size="sm" />
             </div>
           </div>
 
-          {/* Mobile-only compact status + theme + sign out */}
-          <div className="flex items-center gap-1 sm:gap-1.5 lg:hidden shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <span
-              className={`inline-flex items-center gap-1 px-2 py-1.5 rounded-full text-[11px] font-semibold border ${
+              className={`hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border ${
                 connected
-                  ? 'bg-[var(--status-success-soft)] border-[var(--status-success)]/30 text-[var(--status-success)]'
-                  : 'bg-[var(--status-warning-soft)] border-[var(--status-warning)]/30 text-[var(--status-warning)]'
+                  ? 'bg-[var(--status-success-soft)] border-[var(--status-success-border)] text-[var(--status-success-text)]'
+                  : 'bg-[var(--status-warning-soft)] border-[var(--status-warning-border)] text-[var(--status-warning-text)]'
               }`}
-              title={connected ? 'Live Sync Connected' : 'Reconnecting'}
+              title={connected ? 'Live dispatch sync connected' : 'Reconnecting to live updates'}
             >
-              <Radio className={`w-3.5 h-3.5 ${connected ? 'animate-pulse' : ''}`} />
-              <span className="hidden xs:inline">{connected ? 'Live' : 'Sync'}</span>
+              <Radio className={`w-3.5 h-3.5 ${connected ? 'animate-pulse' : ''}`} aria-hidden="true" />
+              <span>{connected ? 'Live' : 'Syncing'}</span>
             </span>
+
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={onOpenPdfImport}
+              className="whitespace-nowrap !px-3 sm:!px-3.5"
+            >
+              <FileUp className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span className="hidden sm:inline">Upload delivery PDF</span>
+              <span className="sm:hidden">PDF</span>
+            </Button>
 
             <button
               type="button"
               onClick={toggleTheme}
-              aria-label={theme === 'dark' ? 'Switch to Daylight mode' : 'Switch to Dark mode'}
-              className="p-2 rounded-xl surface-elevated hover:bg-[var(--surface-hover)] transition cursor-pointer"
-              style={{ color: 'var(--text-heading)' }}
+              aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+              title={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+              className="btn-secondary min-h-[38px] px-2.5 sm:px-3 rounded-lg inline-flex items-center justify-center gap-1.5 text-sm font-semibold cursor-pointer"
             >
               {theme === 'dark' ? (
-                <Sun className="w-4 h-4 text-amber-400" />
+                <>
+                  <Sun className="w-4 h-4 text-[var(--status-warning-text)]" aria-hidden="true" />
+                  <span className="hidden xl:inline">Light</span>
+                </>
               ) : (
-                <Moon className="w-4 h-4 text-[#276EF1]" />
+                <>
+                  <Moon className="w-4 h-4 text-[var(--accent-primary-text)]" aria-hidden="true" />
+                  <span className="hidden xl:inline">Dark</span>
+                </>
               )}
             </button>
 
@@ -95,146 +114,129 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
               type="button"
               onClick={onLogout}
               aria-label="Sign out"
-              className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl bg-[var(--status-danger-soft)] text-[var(--status-danger)] border border-[var(--status-danger)]/25 text-xs font-semibold cursor-pointer"
+              title="Sign out"
+              className="btn-secondary min-h-[38px] px-2.5 sm:px-3 rounded-lg inline-flex items-center justify-center gap-1.5 text-sm font-semibold cursor-pointer"
             >
-              <LogOut className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Sign Out</span>
+              <LogOut className="w-4 h-4" aria-hidden="true" />
+              <span className="hidden md:inline">Sign out</span>
             </button>
           </div>
         </div>
 
-        {/* Search + Date + Reset (Wraps cleanly on compact screens, inline on Desktop) */}
-        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 flex-1 lg:max-w-md min-w-0">
-          <div className="relative flex-1 min-w-[180px]">
-            <Search
-              className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-              style={{ color: 'var(--text-muted)' }}
-            />
-            <input
-              type="search"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search stops, phone, car..."
-              aria-label="Search deliveries, kindergartens, or cars"
-              className={`input-field w-full pl-9 ${
-                searchQuery ? 'pr-8' : 'pr-3'
-              } py-2 rounded-xl text-xs font-medium min-h-[38px]`}
-            />
-            {searchQuery && (
+        {/* Row 2: Unmistakable Selected Delivery Date Bar + Search + Reset Day */}
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-2.5 pt-2 border-t border-[var(--border-subtle)]">
+          {/* Selected Date Selector & Quick Steppers */}
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex items-center gap-1 rounded-xl surface-elevated border border-[var(--border-subtle)] p-1">
               <button
                 type="button"
-                onClick={() => setSearchQuery('')}
-                aria-label="Clear search"
-                className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded-lg hover:bg-[var(--surface-hover)] cursor-pointer"
-                style={{ color: 'var(--text-muted)' }}
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            )}
-          </div>
-
-          {/* Mobile/Tablet compact Date + Reset buttons */}
-          <div className="flex items-center gap-1.5 lg:hidden flex-1 xs:flex-initial shrink-0">
-            <label className="relative flex-1 xs:flex-initial flex items-center input-field rounded-xl px-2.5 py-1.5 min-h-[38px] text-xs font-semibold">
-              <Calendar className="w-3.5 h-3.5 mr-1.5 shrink-0 text-[var(--accent-primary-vivid)]" />
-              <input
-                type="date"
-                aria-label="Delivery date"
-                value={selectedDate}
-                onChange={(e) => setSelectedDate(e.target.value)}
-                className="bg-transparent focus:outline-none text-xs font-semibold w-full xs:w-[110px] tabular-nums"
+                onClick={() => setSelectedDate(shiftIsoDate(selectedDate, -1))}
+                aria-label="Previous day"
+                title="Previous day"
+                className="min-h-[34px] min-w-[34px] inline-flex items-center justify-center rounded-lg hover:bg-[var(--surface-hover)] transition cursor-pointer"
                 style={{ color: 'var(--text-heading)' }}
-              />
-            </label>
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
 
-            <button
-              type="button"
-              onClick={onOpenPdfImport}
-              title="Upload delivery PDF"
-              className="btn-primary inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold cursor-pointer min-h-[38px]"
-            >
-              <FileUp className="w-3.5 h-3.5" />
-              <span className="hidden xs:inline">Upload PDF</span>
-            </button>
+              <label className="inline-flex items-center gap-2 px-2 py-1 rounded-lg cursor-pointer">
+                <Calendar
+                  className="w-4 h-4 text-[var(--accent-primary-text)] shrink-0"
+                  aria-hidden="true"
+                />
+                <span
+                  className="text-sm font-bold whitespace-nowrap"
+                  style={{ color: 'var(--text-heading)' }}
+                >
+                  {formattedDate}
+                </span>
+                <input
+                  type="date"
+                  aria-label="Delivery date"
+                  value={selectedDate}
+                  onChange={(e) => {
+                    if (e.target.value) setSelectedDate(e.target.value);
+                  }}
+                  className="input-field px-2 py-0.5 rounded-md text-xs font-semibold tabular-nums cursor-pointer"
+                />
+              </label>
 
-            <button
-              type="button"
-              onClick={onOpenRefreshConfirm}
-              title="Reset daily route assignments & checkmarks"
-              aria-label="Reset daily assignments"
-              className="p-2.5 rounded-xl surface-elevated border border-[var(--border-strong)] hover:bg-[var(--surface-hover)] transition cursor-pointer min-h-[38px]"
-              style={{ color: 'var(--text-heading)' }}
-            >
-              <RefreshCw className="w-3.5 h-3.5 text-[var(--accent-primary-vivid)]" />
-            </button>
-          </div>
-        </div>
+              <button
+                type="button"
+                onClick={() => setSelectedDate(shiftIsoDate(selectedDate, 1))}
+                aria-label="Next day"
+                title="Next day"
+                className="min-h-[34px] min-w-[34px] inline-flex items-center justify-center rounded-lg hover:bg-[var(--surface-hover)] transition cursor-pointer"
+                style={{ color: 'var(--text-heading)' }}
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </div>
 
-        {/* Desktop Right Controls */}
-        <div className="hidden lg:flex items-center gap-2 shrink-0">
-          <div
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border ${
-              connected
-                ? 'bg-[var(--status-success-soft)] border-[var(--status-success)]/30 text-[var(--status-success)]'
-                : 'bg-[var(--status-warning-soft)] border-[var(--status-warning)]/30 text-[var(--status-warning)]'
-            }`}
-          >
-            <Radio className={`w-3.5 h-3.5 ${connected ? 'animate-pulse' : ''}`} />
-            <span>{connected ? 'Live Sync' : 'Syncing'}</span>
-          </div>
-
-          <label className="flex items-center input-field rounded-xl px-3 py-1.5 min-h-[38px] text-xs font-semibold cursor-pointer">
-            <Calendar className="w-3.5 h-3.5 mr-2 text-[var(--accent-primary-vivid)]" />
-            <input
-              type="date"
-              aria-label="Delivery date"
-              value={selectedDate}
-              onChange={(e) => setSelectedDate(e.target.value)}
-              className="bg-transparent focus:outline-none text-xs font-semibold tabular-nums"
-              style={{ color: 'var(--text-heading)' }}
-            />
-          </label>
-
-          <button
-            type="button"
-            onClick={onOpenPdfImport}
-            className="btn-primary inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[38px] rounded-xl text-xs font-semibold cursor-pointer"
-          >
-            <FileUp className="w-3.5 h-3.5" />
-            <span>Upload delivery PDF</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={onOpenRefreshConfirm}
-            title="Reset daily route assignments & delivery checkmarks for selected date"
-            className="btn-secondary inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[38px] rounded-xl text-xs font-semibold cursor-pointer"
-          >
-            <RefreshCw className="w-3.5 h-3.5 text-[var(--accent-primary-vivid)]" />
-            <span>Reset Day</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={toggleTheme}
-            aria-label={theme === 'dark' ? 'Switch to Daylight mode' : 'Switch to Dark mode'}
-            className="btn-secondary p-2 min-h-[38px] min-w-[38px] rounded-xl inline-flex items-center justify-center cursor-pointer"
-          >
-            {theme === 'dark' ? (
-              <Sun className="w-4 h-4 text-amber-400" />
+            {isToday ? (
+              <span className="inline-flex items-center px-2.5 py-1 rounded-md text-xs font-semibold bg-[var(--accent-primary-soft)] text-[var(--accent-primary-text)] border border-[var(--accent-primary-border)]">
+                Today
+              </span>
             ) : (
-              <Moon className="w-4 h-4 text-[#276EF1]" />
+              <Button variant="secondary" size="xs" onClick={() => setSelectedDate(todayInOslo)}>
+                Jump to today
+              </Button>
             )}
-          </button>
 
-          <button
-            type="button"
-            onClick={onLogout}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 min-h-[38px] rounded-xl bg-[var(--status-danger-soft)] hover:bg-[var(--status-danger)] text-[var(--status-danger)] hover:text-white border border-[var(--status-danger)]/25 text-xs font-semibold transition cursor-pointer"
-          >
-            <LogOut className="w-3.5 h-3.5" />
-            <span>Sign Out</span>
-          </button>
+            <span
+              className={`sm:hidden inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs font-semibold border ${
+                connected
+                  ? 'bg-[var(--status-success-soft)] border-[var(--status-success-border)] text-[var(--status-success-text)]'
+                  : 'bg-[var(--status-warning-soft)] border-[var(--status-warning-border)] text-[var(--status-warning-text)]'
+              }`}
+            >
+              <Radio className={`w-3 h-3 ${connected ? 'animate-pulse' : ''}`} aria-hidden="true" />
+              <span>{connected ? 'Live' : 'Sync'}</span>
+            </span>
+          </div>
+
+          {/* Global Search + Reset Day */}
+          <div className="flex items-center gap-2 flex-1 md:max-w-lg min-w-0">
+            <div className="relative flex-1 min-w-0">
+              <Search
+                className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                style={{ color: 'var(--text-muted)' }}
+                aria-hidden="true"
+              />
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search kindergartens, routes, drivers, vehicles..."
+                aria-label="Search deliveries, kindergartens, routes, drivers, or vehicles"
+                className={`input-field w-full pl-9 ${
+                  searchQuery ? 'pr-9' : 'pr-3'
+                } py-2 rounded-xl text-sm min-h-[40px]`}
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  aria-label="Clear search"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded-md hover:bg-[var(--surface-hover)] cursor-pointer"
+                  style={{ color: 'var(--text-body-color)' }}
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              )}
+            </div>
+
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={onOpenRefreshConfirm}
+              title="Reset daily route driver assignments and delivery checkmarks for selected date"
+              className="shrink-0 whitespace-nowrap"
+            >
+              <RotateCcw className="w-4 h-4" aria-hidden="true" />
+              <span>Reset day</span>
+            </Button>
+          </div>
         </div>
       </div>
     </header>

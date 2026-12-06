@@ -26,18 +26,18 @@ export const CarsView: React.FC<CarsViewProps> = ({
 }) => {
   return (
     <GlassPanel
-      title={`Fleet Cars (${cars.length})`}
-      subtitle="Only Admin & Dispatchers can add, edit, or delete cars · Several drivers can share the same car"
+      title={`Fleet Vehicles (${cars.length})`}
+      subtitle="Admins and dispatchers manage vehicles · Multiple drivers can share the same vehicle"
       bodyClassName="p-0"
     >
       {cars.length === 0 ? (
         <EmptyState
           icon={<CarIcon className="w-5 h-5" />}
           title="No fleet vehicles found"
-          description="Add a delivery car so drivers can take or drop vehicles for their shift."
+          description="Add a delivery vehicle so drivers can claim or release vehicles for their shift."
           action={
             <Button variant="primary" size="sm" onClick={onCreate}>
-              Add Car
+              Add vehicle
             </Button>
           }
         />
@@ -48,13 +48,13 @@ export const CarsView: React.FC<CarsViewProps> = ({
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr
-                  className="border-b border-[var(--border-subtle)] text-[11px] font-semibold uppercase tracking-wider surface-elevated"
-                  style={{ color: 'var(--text-muted)' }}
+                  className="border-b border-[var(--border-subtle)] text-[13px] font-semibold surface-elevated"
+                  style={{ color: 'var(--text-body-color)' }}
                 >
                   <th className="py-3 px-4">Vehicle Name</th>
-                  <th className="py-3 px-4">Number Plate</th>
+                  <th className="py-3 px-4 whitespace-nowrap">Number Plate</th>
                   <th className="py-3 px-4">Active Drivers</th>
-                  <th className="py-3 px-4 text-right">Actions</th>
+                  <th className="py-3 px-4 text-right whitespace-nowrap">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--border-subtle)] text-sm">
@@ -65,37 +65,37 @@ export const CarsView: React.FC<CarsViewProps> = ({
                   );
 
                   return (
-                    <tr key={car.id} className="hover:bg-[var(--surface-hover)]/45 transition-colors">
+                    <tr key={car.id} className="hover:bg-[var(--surface-hover)]/40 transition-colors">
                       <td className="py-3.5 px-4 font-semibold" style={{ color: 'var(--text-heading)' }}>
                         <span className="inline-flex items-center gap-2">
-                          <CarIcon className="w-4 h-4 text-[var(--accent-primary-vivid)]" />
-                          {car.name}
+                          <CarIcon className="w-4 h-4 text-[var(--accent-primary-text)] shrink-0" aria-hidden="true" />
+                          <span>{car.name}</span>
                         </span>
                       </td>
-                      <td className="py-3.5 px-4">
-                        <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-[var(--status-warning-soft)] text-[var(--status-warning)] border border-[var(--status-warning)]/30 font-mono text-xs font-bold tracking-wider">
+                      <td className="py-3.5 px-4 whitespace-nowrap">
+                        <span className="inline-flex items-center px-2.5 py-1 rounded-md surface-subtle border border-[var(--border-strong)] font-mono text-[13px] font-bold tracking-wider text-[var(--text-heading)]">
                           {car.numberPlate}
                         </span>
                       </td>
                       <td className="py-3.5 px-4">
-                        <div className="flex flex-wrap items-center gap-1.5">
+                        <div className="flex flex-wrap items-center gap-2">
                           {assignedDrivers.length === 0 ? (
-                            <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                            <span className="text-sm" style={{ color: 'var(--text-muted)' }}>
                               Available
                             </span>
                           ) : (
                             assignedDrivers.map((ad) => (
                               <span
                                 key={ad.id}
-                                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold text-white shadow-sm"
-                                style={{ backgroundColor: ad.color || '#276EF1' }}
+                                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[13px] font-semibold text-white"
+                                style={{ backgroundColor: ad.color || '#2563EB' }}
                               >
                                 <span>{ad.name}</span>
                                 <button
                                   type="button"
                                   onClick={() => onDropCarForDriver(car.id, ad.id)}
                                   aria-label={`Remove ${ad.name} from ${car.name}`}
-                                  className="hover:opacity-75 cursor-pointer font-bold leading-none"
+                                  className="px-1 rounded hover:bg-black/20 cursor-pointer font-bold leading-none"
                                 >
                                   ×
                                 </button>
@@ -112,9 +112,9 @@ export const CarsView: React.FC<CarsViewProps> = ({
                                   onTakeCarForDriver(car.id, e.target.value);
                                 }
                               }}
-                              className="input-field text-xs font-semibold rounded-xl px-2.5 py-1 cursor-pointer"
+                              className="input-field text-[13px] font-medium rounded-lg px-2.5 py-1.5 min-h-[34px] cursor-pointer"
                             >
-                              <option value="">+ Add driver...</option>
+                              <option value="">+ Assign driver...</option>
                               {availableDrivers.map((drv) => (
                                 <option key={drv.id} value={drv.id}>
                                   {drv.name}
@@ -124,15 +124,17 @@ export const CarsView: React.FC<CarsViewProps> = ({
                           )}
                         </div>
                       </td>
-                      <td className="py-3.5 px-4 text-right whitespace-nowrap space-x-2">
-                        <Button variant="secondary" size="xs" onClick={() => onEdit(car)}>
-                          <Edit3 className="w-3.5 h-3.5" />
-                          Edit
-                        </Button>
-                        <Button variant="danger" size="xs" onClick={() => onDelete(car)}>
-                          <Trash2 className="w-3.5 h-3.5" />
-                          Delete
-                        </Button>
+                      <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center gap-2">
+                          <Button variant="secondary" size="xs" onClick={() => onEdit(car)}>
+                            <Edit3 className="w-3.5 h-3.5" aria-hidden="true" />
+                            Edit
+                          </Button>
+                          <Button variant="danger" size="xs" onClick={() => onDelete(car)}>
+                            <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                            Delete
+                          </Button>
+                        </div>
                       </td>
                     </tr>
                   );
@@ -152,21 +154,22 @@ export const CarsView: React.FC<CarsViewProps> = ({
               return (
                 <div key={car.id} className="p-4 space-y-3">
                   <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
+                    <div className="min-w-0 space-y-1.5">
                       <div className="flex items-center gap-2">
-                        <CarIcon className="w-4 h-4 text-[var(--accent-primary-vivid)] shrink-0" />
-                        <h3 className="text-sm font-bold truncate" style={{ color: 'var(--text-heading)' }}>
+                        <CarIcon className="w-4 h-4 text-[var(--accent-primary-text)] shrink-0" aria-hidden="true" />
+                        <h3 className="text-base font-bold break-words" style={{ color: 'var(--text-heading)' }}>
                           {car.name}
                         </h3>
                       </div>
-                      <span className="inline-flex items-center px-2.5 py-0.5 mt-1.5 rounded-lg bg-[var(--status-warning-soft)] text-[var(--status-warning)] border border-[var(--status-warning)]/30 font-mono text-xs font-bold tracking-wider">
+                      <span className="inline-flex items-center px-2.5 py-0.5 rounded-md surface-subtle border border-[var(--border-strong)] font-mono text-xs font-bold tracking-wider text-[var(--text-heading)]">
                         {car.numberPlate}
                       </span>
                     </div>
 
-                    <div className="flex items-center gap-1.5 shrink-0">
+                    <div className="flex items-center gap-2 shrink-0">
                       <Button variant="secondary" size="xs" onClick={() => onEdit(car)}>
-                        <Edit3 className="w-3.5 h-3.5" />
+                        <Edit3 className="w-3.5 h-3.5" aria-hidden="true" />
+                        Edit
                       </Button>
                       <Button
                         variant="danger"
@@ -174,29 +177,35 @@ export const CarsView: React.FC<CarsViewProps> = ({
                         aria-label={`Delete ${car.name}`}
                         onClick={() => onDelete(car)}
                       >
-                        <Trash2 className="w-3.5 h-3.5" />
+                        <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                       </Button>
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                    {assignedDrivers.map((ad) => (
-                      <span
-                        key={ad.id}
-                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold text-white"
-                        style={{ backgroundColor: ad.color || '#276EF1' }}
-                      >
-                        <span>{ad.name}</span>
-                        <button
-                          type="button"
-                          onClick={() => onDropCarForDriver(car.id, ad.id)}
-                          aria-label={`Remove ${ad.name}`}
-                          className="hover:opacity-75 cursor-pointer font-bold"
-                        >
-                          ×
-                        </button>
+                  <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[var(--border-subtle)]">
+                    {assignedDrivers.length === 0 ? (
+                      <span className="text-sm" style={{ color: 'var(--text-muted)' }}>
+                        Available
                       </span>
-                    ))}
+                    ) : (
+                      assignedDrivers.map((ad) => (
+                        <span
+                          key={ad.id}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold text-white"
+                          style={{ backgroundColor: ad.color || '#2563EB' }}
+                        >
+                          <span>{ad.name}</span>
+                          <button
+                            type="button"
+                            onClick={() => onDropCarForDriver(car.id, ad.id)}
+                            aria-label={`Remove ${ad.name} from ${car.name}`}
+                            className="px-1 rounded hover:bg-black/20 cursor-pointer font-bold"
+                          >
+                            ×
+                          </button>
+                        </span>
+                      ))
+                    )}
 
                     {availableDrivers.length > 0 && (
                       <select
@@ -207,9 +216,9 @@ export const CarsView: React.FC<CarsViewProps> = ({
                             onTakeCarForDriver(car.id, e.target.value);
                           }
                         }}
-                        className="input-field text-xs font-semibold rounded-xl px-2.5 py-1.5 cursor-pointer"
+                        className="input-field text-sm font-medium rounded-lg px-2.5 py-1.5 min-h-[36px] cursor-pointer"
                       >
-                        <option value="">+ Add driver...</option>
+                        <option value="">+ Assign driver...</option>
                         {availableDrivers.map((drv) => (
                           <option key={drv.id} value={drv.id}>
                             {drv.name}

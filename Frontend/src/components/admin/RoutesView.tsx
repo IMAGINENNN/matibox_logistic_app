@@ -22,6 +22,7 @@ import {
   RouteAssignmentConflict,
   RouteMoveConflict
 } from '../../types';
+import { formatDisplayDate } from '../../utils/date';
 import { GlassPanel } from '../GlassPanel';
 import { Badge } from '../ui/Badge';
 import { Button } from '../ui/Button';
@@ -62,6 +63,7 @@ export const RoutesView: React.FC<RoutesViewProps> = ({
 }) => {
   const [selectedRouteId, setSelectedRouteId] = useState<number | null>(routes[0]?.id ?? null);
   const [newRouteName, setNewRouteName] = useState('');
+  const [createError, setCreateError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
 
   const [renamingRouteId, setRenamingRouteId] = useState<number | null>(null);
@@ -77,6 +79,8 @@ export const RoutesView: React.FC<RoutesViewProps> = ({
   const [assignmentConflict, setAssignmentConflict] = useState<RouteAssignmentConflict | null>(null);
   const [busyKgId, setBusyKgId] = useState<number | null>(null);
   const [busyAssignRouteId, setBusyAssignRouteId] = useState<number | null>(null);
+
+  const displayDate = formatDisplayDate(selectedDate);
 
   const activeRoute = useMemo(() => {
     if (routes.length === 0) return null;
@@ -101,7 +105,6 @@ export const RoutesView: React.FC<RoutesViewProps> = ({
         );
       })
       .sort((a, b) => {
-        // Put unassigned kindergartens first for fast assignment
         if ((a.routeId === null) !== (b.routeId === null)) {
           return a.routeId === null ? -1 : 1;
         }
@@ -112,11 +115,17 @@ export const RoutesView: React.FC<RoutesViewProps> = ({
   const handleCreateSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = newRouteName.trim();
-    if (!trimmed) return;
+    if (!trimmed) {
+      setCreateError('Enter a name for the new route.');
+      return;
+    }
+    setCreateError(null);
     setCreating(true);
     try {
       await onCreateRoute(trimmed);
       setNewRouteName('');
+    } catch (err: any) {
+      setCreateError(err?.message || 'Could not create route.');
     } finally {
       setCreating(false);
     }
@@ -159,7 +168,6 @@ export const RoutesView: React.FC<RoutesViewProps> = ({
         }
       );
       if (nextConflict) {
-        // Another dispatcher changed membership concurrently — show refreshed conflict
         setMoveConflict(nextConflict);
       } else {
         setMoveConflict(null);
@@ -188,23 +196,23 @@ export const RoutesView: React.FC<RoutesViewProps> = ({
       {assignmentConflict && (
         <div
           role="alert"
-          className="p-4 rounded-2xl bg-[var(--status-danger-soft)] border border-[var(--status-danger)]/40 text-[var(--status-danger)] space-y-1.5"
+          className="p-4 rounded-xl bg-[var(--status-danger-soft)] border border-[var(--status-danger-border)] text-[var(--status-danger-text)] space-y-1.5"
         >
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-start gap-2.5">
-              <AlertTriangle className="w-5 h-5 shrink-0 mt-0.5" />
-              <div className="space-y-1 text-xs sm:text-sm">
-                <p className="font-bold">Assignment Conflict on {selectedDate}</p>
+              <AlertTriangle className="w-5 h-5 shrink-0 mt-0.5" aria-hidden="true" />
+              <div className="space-y-1 text-sm">
+                <p className="font-bold">Driver assignment conflict on {displayDate}</p>
                 <p className="font-medium">{assignmentConflict.message}</p>
                 <div className="flex flex-wrap gap-2 pt-1 text-xs">
                   {assignmentConflict.routeExistingDriverName && (
-                    <span className="px-2 py-0.5 rounded-lg bg-black/10 font-semibold">
-                      Route currently assigned to: {assignmentConflict.routeExistingDriverName}
+                    <span className="px-2.5 py-1 rounded-md bg-black/10 font-semibold">
+                      Route assigned to: {assignmentConflict.routeExistingDriverName}
                     </span>
                   )}
                   {assignmentConflict.driverExistingRouteName && (
-                    <span className="px-2 py-0.5 rounded-lg bg-black/10 font-semibold">
-                      Driver currently assigned to: {assignmentConflict.driverExistingRouteName}
+                    <span className="px-2.5 py-1 rounded-md bg-black/10 font-semibold">
+                      Driver assigned to: {assignmentConflict.driverExistingRouteName}
                     </span>
                   )}
                 </div>
@@ -214,7 +222,7 @@ export const RoutesView: React.FC<RoutesViewProps> = ({
               type="button"
               onClick={() => setAssignmentConflict(null)}
               aria-label="Dismiss conflict message"
-              className="p-1 rounded-lg hover:bg-black/10 cursor-pointer"
+              className="p-1.5 rounded-lg hover:bg-black/10 cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
@@ -226,26 +234,51 @@ export const RoutesView: React.FC<RoutesViewProps> = ({
       <GlassPanel
         title={
           <span className="inline-flex items-center gap-2">
-            <RouteIcon className="w-4 h-4 text-[var(--accent-primary-vivid)]" />
+            <RouteIcon className="w-5 h-5 text-[var(--accent-primary-text)]" aria-hidden="true" />
             <span>Reusable Delivery Routes ({routes.length})</span>
           </span>
         }
-        subtitle={`Routes persist across dates · Assign drivers per date (${selectedDate}) · ${unassignedDirectoryCount} kindergartens not assigned to any route`}
+        subtitle={`Permanent routes persist across dates · Driver assignments apply to ${displayDate} · ${unassignedDirectoryCount} directory kindergartens have no route`}
         bodyClassName="p-4"
       >
-        <form onSubmit={handleCreateSubmit} className="flex flex-col sm:flex-row gap-2.5">
-          <input
-            type="text"
-            value={newRouteName}
-            onChange={(e) => setNewRouteName(e.target.value)}
-            placeholder="New route name (e.g. Oslo Nord, Bærum / Asker, Sentrum)..."
-            aria-label="New route name"
-            className="input-field flex-1 px-3.5 py-2 rounded-xl text-sm font-medium min-h-[42px]"
-          />
-          <Button type="submit" variant="primary" size="md" loading={creating} disabled={!newRouteName.trim()}>
-            <Plus className="w-4 h-4" />
-            Create Route
-          </Button>
+        <form onSubmit={handleCreateSubmit} noValidate className="space-y-1.5">
+          <label
+            htmlFor="new-route-name"
+            className="block text-sm font-semibold"
+            style={{ color: 'var(--text-heading)' }}
+          >
+            Create a new route
+          </label>
+          <div className="flex flex-col sm:flex-row gap-2.5">
+            <input
+              id="new-route-name"
+              type="text"
+              value={newRouteName}
+              onChange={(e) => {
+                setNewRouteName(e.target.value);
+                if (createError) setCreateError(null);
+              }}
+              aria-invalid={Boolean(createError)}
+              aria-describedby={createError ? 'new-route-error' : undefined}
+              placeholder="e.g. Oslo Nord, Bærum / Asker, Sentrum..."
+              className="input-field flex-1 px-3.5 py-2.5 rounded-xl text-sm min-h-[42px]"
+            />
+            <Button
+              type="submit"
+              variant="primary"
+              size="md"
+              loading={creating}
+              disabled={!newRouteName.trim()}
+            >
+              <Plus className="w-4 h-4" />
+              Create route
+            </Button>
+          </div>
+          {createError && (
+            <p id="new-route-error" role="alert" className="text-xs font-medium text-[var(--status-danger-text)]">
+              {createError}
+            </p>
+          )}
         </form>
       </GlassPanel>
 
@@ -268,27 +301,23 @@ export const RoutesView: React.FC<RoutesViewProps> = ({
               return (
                 <div
                   key={route.id}
-                  onClick={() => setSelectedRouteId(route.id)}
-                  className={`surface-card rounded-2xl p-4 space-y-3 transition cursor-pointer ${
+                  className={`surface-card rounded-xl p-4 space-y-3 transition-colors ${
                     isSelected
-                      ? 'ring-2 ring-[var(--accent-primary)] border-transparent'
-                      : 'hover:border-[var(--accent-primary)]/45'
+                      ? 'ring-2 ring-[var(--accent-primary)] border-[var(--accent-primary)]'
+                      : 'hover:border-[var(--border-strong)]'
                   }`}
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0 flex-1">
                       {isRenamingThis ? (
-                        <form
-                          onSubmit={handleRenameSubmit}
-                          onClick={(e) => e.stopPropagation()}
-                          className="flex items-center gap-1.5"
-                        >
+                        <form onSubmit={handleRenameSubmit} className="flex flex-wrap items-center gap-2">
                           <input
                             type="text"
+                            aria-label="Route name"
                             value={renameValue}
                             onChange={(e) => setRenameValue(e.target.value)}
                             autoFocus
-                            className="input-field px-2.5 py-1 rounded-lg text-sm font-semibold flex-1 min-w-0"
+                            className="input-field px-3 py-1.5 rounded-lg text-sm font-semibold flex-1 min-w-[160px]"
                           />
                           <Button type="submit" variant="primary" size="xs" loading={renaming}>
                             Save
@@ -303,27 +332,35 @@ export const RoutesView: React.FC<RoutesViewProps> = ({
                           </Button>
                         </form>
                       ) : (
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <h3 className="text-sm font-bold" style={{ color: 'var(--text-heading)' }}>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedRouteId(route.id)}
+                          aria-pressed={isSelected}
+                          className="text-left w-full space-y-1.5 cursor-pointer group"
+                        >
+                          <h3
+                            className="text-base font-bold leading-snug group-hover:text-[var(--accent-primary-text)] transition-colors break-words"
+                            style={{ color: 'var(--text-heading)' }}
+                          >
                             {route.name}
                           </h3>
-                          <Badge tone="neutral">{route.kindergartenCount} in route</Badge>
-                          <Badge tone={route.scheduledCount > 0 ? 'info' : 'neutral'}>
-                            {route.scheduledCount} scheduled on {selectedDate}
-                          </Badge>
-                        </div>
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <Badge tone="neutral">{route.kindergartenCount} permanent</Badge>
+                            <Badge tone={route.scheduledCount > 0 ? 'info' : 'neutral'}>
+                              {route.scheduledCount} scheduled ({displayDate})
+                            </Badge>
+                          </div>
+                        </button>
                       )}
                     </div>
 
                     {!isRenamingThis && (
-                      <div
-                        className="flex items-center gap-1 shrink-0"
-                        onClick={(e) => e.stopPropagation()}
-                      >
+                      <div className="flex items-center gap-1.5 shrink-0">
                         <Button
                           variant="secondary"
                           size="xs"
                           aria-label={`Rename ${route.name}`}
+                          title={`Rename ${route.name}`}
                           onClick={() => {
                             setRenamingRouteId(route.id);
                             setRenameValue(route.name);
@@ -335,6 +372,7 @@ export const RoutesView: React.FC<RoutesViewProps> = ({
                           variant="danger"
                           size="xs"
                           aria-label={`Delete ${route.name}`}
+                          title={`Delete ${route.name}`}
                           onClick={() => onDeleteRoute(route)}
                         >
                           <Trash2 className="w-3.5 h-3.5" />
@@ -344,25 +382,28 @@ export const RoutesView: React.FC<RoutesViewProps> = ({
                   </div>
 
                   {/* Driver assignment for selected date */}
-                  <div
-                    className="pt-2.5 border-t border-[var(--border-subtle)] space-y-2"
-                    onClick={(e) => e.stopPropagation()}
-                  >
+                  <div className="pt-3 border-t border-[var(--border-subtle)] space-y-2">
                     <div className="flex items-center justify-between gap-2 text-xs">
-                      <span className="font-semibold flex items-center gap-1.5" style={{ color: 'var(--text-muted)' }}>
-                        <Truck className="w-3.5 h-3.5 text-[var(--accent-primary-vivid)]" />
-                        Driver for {selectedDate}
+                      <span
+                        className="font-semibold flex items-center gap-1.5"
+                        style={{ color: 'var(--text-muted)' }}
+                      >
+                        <Truck className="w-3.5 h-3.5 text-[var(--accent-primary-text)]" aria-hidden="true" />
+                        Driver for {displayDate}
                       </span>
                       {route.assignedDriverId ? (
                         <Badge tone="success">
                           <span
                             className="w-2 h-2 rounded-full inline-block"
-                            style={{ backgroundColor: route.assignedDriverColor || '#276EF1' }}
+                            style={{ backgroundColor: route.assignedDriverColor || '#2563EB' }}
+                            aria-hidden="true"
                           />
                           {route.assignedDriverName}
                         </Badge>
                       ) : (
-                        <Badge tone="warning">No driver for {selectedDate}</Badge>
+                        <Badge tone={route.scheduledCount > 0 ? 'warning' : 'neutral'}>
+                          No driver assigned
+                        </Badge>
                       )}
                     </div>
 
@@ -372,7 +413,7 @@ export const RoutesView: React.FC<RoutesViewProps> = ({
                         value={route.assignedDriverId || ''}
                         disabled={busyAssignRouteId === route.id}
                         onChange={(e) => handleDriverChange(route.id, e.target.value || null)}
-                        className="input-field flex-1 text-xs font-semibold rounded-xl px-2.5 py-2 cursor-pointer"
+                        className="input-field flex-1 min-h-[38px] text-sm font-medium rounded-lg px-3 py-1.5 cursor-pointer"
                       >
                         <option value="">No driver assigned</option>
                         {drivers.map((d) => (
@@ -385,12 +426,12 @@ export const RoutesView: React.FC<RoutesViewProps> = ({
                       {route.assignedDriverId && (
                         <Button
                           variant="secondary"
-                          size="xs"
+                          size="sm"
                           disabled={busyAssignRouteId === route.id}
                           onClick={() => handleDriverChange(route.id, null)}
                           title="Unassign driver from this route for selected date"
                         >
-                          <UserMinus className="w-3.5 h-3.5" />
+                          <UserMinus className="w-4 h-4" />
                           Unassign
                         </Button>
                       )}
@@ -408,61 +449,73 @@ export const RoutesView: React.FC<RoutesViewProps> = ({
               <GlassPanel
                 title={
                   <span className="inline-flex items-center gap-2">
-                    <Building2 className="w-4 h-4 text-[var(--accent-primary-vivid)]" />
-                    <span>{activeRoute.name} — Assigned Kindergartens ({activeRoute.kindergartenCount})</span>
+                    <Building2 className="w-5 h-5 text-[var(--accent-primary-text)]" aria-hidden="true" />
+                    <span>
+                      {activeRoute.name} — Members ({activeRoute.kindergartenCount})
+                    </span>
                   </span>
                 }
-                subtitle={`Showing all permanent members of this route (${activeRoute.scheduledCount} scheduled for ${selectedDate})`}
-                bodyClassName="divide-y divide-[var(--border-subtle)] max-h-[340px] overflow-y-auto"
+                subtitle={`Permanent members of this route (${activeRoute.scheduledCount} scheduled on ${displayDate})`}
+                bodyClassName="divide-y divide-[var(--border-subtle)] max-h-[380px] overflow-y-auto"
               >
                 {activeRoute.kindergartens.length === 0 ? (
                   <EmptyState
                     icon={<Building2 className="w-5 h-5" />}
                     title="No kindergartens in this route yet"
-                    description="Add kindergartens from the complete directory below."
+                    description="Add kindergartens from the permanent directory list below."
                   />
                 ) : (
                   activeRoute.kindergartens.map((kg) => (
                     <div
                       key={kg.id}
-                      className="p-3.5 flex flex-wrap sm:flex-nowrap items-start justify-between gap-3 hover:bg-[var(--surface-hover)]/40 transition"
+                      className="p-4 flex flex-wrap sm:flex-nowrap items-start justify-between gap-3 hover:bg-[var(--surface-hover)]/40 transition-colors"
                     >
-                      <div className="min-w-0 flex-1 space-y-1">
+                      <div className="min-w-0 flex-1 space-y-1.5">
                         <div className="flex items-center gap-2 flex-wrap">
-                          <span className="text-sm font-bold" style={{ color: 'var(--text-heading)' }}>
+                          <span
+                            className="text-base font-bold leading-snug break-words"
+                            style={{ color: 'var(--text-heading)' }}
+                          >
                             {kg.name}
                           </span>
                           {kg.isScheduledForDate ? (
                             kg.isDelivered ? (
                               <Badge tone="success">
-                                <CheckCircle2 className="w-3 h-3" />
-                                Delivered ({selectedDate})
+                                <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+                                Delivered
                               </Badge>
                             ) : (
-                              <Badge tone="info">Scheduled ({selectedDate})</Badge>
+                              <Badge tone="info">Scheduled ({displayDate})</Badge>
                             )
                           ) : (
-                            <Badge tone="neutral">Not scheduled on {selectedDate}</Badge>
+                            <Badge tone="neutral">Not scheduled today</Badge>
                           )}
-                          {!kg.hasCoordinates && (
-                            <Badge tone="warning">No coordinates</Badge>
-                          )}
+                          {!kg.hasCoordinates && <Badge tone="warning">No coordinates</Badge>}
                         </div>
-                        <p className="text-xs flex items-center gap-1" style={{ color: 'var(--text-muted)' }}>
-                          <MapPin className="w-3 h-3 shrink-0" />
+                        <p
+                          className="text-sm flex items-start gap-1.5 leading-snug break-words"
+                          style={{ color: 'var(--text-body-color)' }}
+                        >
+                          <MapPin className="w-4 h-4 shrink-0 mt-0.5 text-[var(--text-muted)]" aria-hidden="true" />
                           <span>{kg.address || 'Missing address'}</span>
                         </p>
-                        <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold">
+                        <div className="flex flex-wrap items-center gap-3 text-xs font-semibold tabular-nums">
                           {(kg.scheduledTime || kg.time) && (
-                            <span className="inline-flex items-center gap-1" style={{ color: 'var(--text-body-color)' }}>
-                              <Clock className="w-3 h-3" />
-                              {kg.scheduledTime || kg.time}
+                            <span
+                              className="inline-flex items-center gap-1"
+                              style={{ color: 'var(--text-muted)' }}
+                            >
+                              <Clock className="w-3.5 h-3.5" aria-hidden="true" />
+                              By {kg.scheduledTime || kg.time}
                             </span>
                           )}
                           {kg.isScheduledForDate && kg.scheduledTotal != null && (
-                            <span className="inline-flex items-center gap-1" style={{ color: 'var(--text-body-color)' }}>
-                              <Package className="w-3 h-3" />
-                              Tot: {kg.scheduledTotal}
+                            <span
+                              className="inline-flex items-center gap-1"
+                              style={{ color: 'var(--text-muted)' }}
+                            >
+                              <Package className="w-3.5 h-3.5" aria-hidden="true" />
+                              {kg.scheduledTotal} units
                             </span>
                           )}
                         </div>
@@ -483,93 +536,104 @@ export const RoutesView: React.FC<RoutesViewProps> = ({
               {/* Complete Directory Picker */}
               <GlassPanel
                 title={`Add Kindergartens to "${activeRoute.name}"`}
-                subtitle="Select from the complete permanent kindergarten directory (including kindergartens not scheduled today)"
+                subtitle="Search the permanent kindergarten directory (includes kindergartens not scheduled today)"
                 headerRight={
                   <button
                     type="button"
+                    aria-pressed={onlyUnassignedDirectory}
                     onClick={() => setOnlyUnassignedDirectory((v) => !v)}
-                    className={`px-2.5 py-1 rounded-xl text-xs font-semibold transition cursor-pointer ${
+                    className={`px-3 py-1.5 min-h-[34px] rounded-lg text-[13px] font-semibold transition cursor-pointer tabular-nums ${
                       onlyUnassignedDirectory
                         ? 'btn-primary'
-                        : 'surface-elevated border border-[var(--border-subtle)]'
+                        : 'surface-elevated border border-[var(--border-strong)] hover:bg-[var(--surface-hover)]'
                     }`}
                     style={!onlyUnassignedDirectory ? { color: 'var(--text-heading)' } : undefined}
                   >
-                    Unassigned Only ({unassignedDirectoryCount})
+                    Unassigned only ({unassignedDirectoryCount})
                   </button>
                 }
-                bodyClassName="p-3.5 space-y-3"
+                bodyClassName="p-4 space-y-3"
               >
                 <div className="relative">
                   <Search
                     className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
                     style={{ color: 'var(--text-muted)' }}
+                    aria-hidden="true"
                   />
                   <input
                     type="search"
                     value={directorySearch}
                     onChange={(e) => setDirectorySearch(e.target.value)}
                     placeholder="Search all kindergartens by name, address, or current route..."
-                    className="input-field w-full pl-9 pr-3 py-2 rounded-xl text-xs font-medium min-h-[38px]"
+                    aria-label="Search permanent kindergarten directory"
+                    className="input-field w-full pl-9 pr-3 py-2 rounded-xl text-sm min-h-[40px]"
                   />
                 </div>
 
-                <div className="divide-y divide-[var(--border-subtle)] max-h-[360px] overflow-y-auto rounded-xl border border-[var(--border-subtle)]">
-                  {filteredDirectory.map((kg) => {
-                    const alreadyInThisRoute = kg.routeId === activeRoute.id;
-                    const inAnotherRoute = kg.routeId !== null && kg.routeId !== activeRoute.id;
-                    const isUnassigned = kg.routeId === null;
+                <div className="divide-y divide-[var(--border-subtle)] max-h-[380px] overflow-y-auto rounded-xl border border-[var(--border-subtle)]">
+                  {filteredDirectory.length === 0 ? (
+                    <div className="p-6 text-center text-sm" style={{ color: 'var(--text-muted)' }}>
+                      No kindergartens match your search.
+                    </div>
+                  ) : (
+                    filteredDirectory.map((kg) => {
+                      const alreadyInThisRoute = kg.routeId === activeRoute.id;
+                      const inAnotherRoute = kg.routeId !== null && kg.routeId !== activeRoute.id;
+                      const isUnassigned = kg.routeId === null;
 
-                    return (
-                      <div
-                        key={kg.id}
-                        className={`p-3 flex items-center justify-between gap-3 ${
-                          isUnassigned
-                            ? 'bg-[var(--status-warning-soft)]/35'
-                            : 'hover:bg-[var(--surface-hover)]/40'
-                        }`}
-                      >
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <span className="text-xs sm:text-sm font-bold" style={{ color: 'var(--text-heading)' }}>
-                              {kg.name}
-                            </span>
-                            {isUnassigned && (
-                              <Badge tone="warning">Not assigned to a route</Badge>
-                            )}
-                            {inAnotherRoute && (
-                              <Badge tone="info">Route: {kg.routeName}</Badge>
-                            )}
-                            {alreadyInThisRoute && (
-                              <Badge tone="success">In this route</Badge>
+                      return (
+                        <div
+                          key={kg.id}
+                          className={`p-3.5 flex flex-wrap sm:flex-nowrap items-start justify-between gap-3 ${
+                            isUnassigned
+                              ? 'bg-[var(--status-warning-soft)]'
+                              : 'hover:bg-[var(--surface-hover)]/40'
+                          }`}
+                        >
+                          <div className="min-w-0 flex-1 space-y-1">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span
+                                className="text-sm font-bold leading-snug break-words"
+                                style={{ color: 'var(--text-heading)' }}
+                              >
+                                {kg.name}
+                              </span>
+                              {isUnassigned && <Badge tone="danger">No route</Badge>}
+                              {inAnotherRoute && <Badge tone="info">{kg.routeName}</Badge>}
+                              {alreadyInThisRoute && <Badge tone="success">In this route</Badge>}
+                            </div>
+                            <p
+                              className="text-xs leading-snug break-words tabular-nums"
+                              style={{ color: 'var(--text-muted)' }}
+                            >
+                              {kg.address || 'No address'} {kg.time ? `· By ${kg.time}` : ''}
+                            </p>
+                          </div>
+
+                          <div className="shrink-0">
+                            {alreadyInThisRoute ? (
+                              <Button
+                                variant="secondary"
+                                size="xs"
+                                onClick={() => onRemoveKindergartenFromRoute(activeRoute.id, kg.id)}
+                              >
+                                Remove
+                              </Button>
+                            ) : (
+                              <Button
+                                variant={inAnotherRoute ? 'secondary' : 'primary'}
+                                size="xs"
+                                loading={busyKgId === kg.id}
+                                onClick={() => handleTryAddKindergarten(activeRoute.id, kg)}
+                              >
+                                {inAnotherRoute ? 'Move here' : 'Add to route'}
+                              </Button>
                             )}
                           </div>
-                          <p className="text-[11px] truncate mt-0.5" style={{ color: 'var(--text-muted)' }}>
-                            {kg.address || 'No address'} {kg.time ? `· ${kg.time}` : ''}
-                          </p>
                         </div>
-
-                        {alreadyInThisRoute ? (
-                          <Button
-                            variant="secondary"
-                            size="xs"
-                            onClick={() => onRemoveKindergartenFromRoute(activeRoute.id, kg.id)}
-                          >
-                            Remove
-                          </Button>
-                        ) : (
-                          <Button
-                            variant={inAnotherRoute ? 'secondary' : 'primary'}
-                            size="xs"
-                            loading={busyKgId === kg.id}
-                            onClick={() => handleTryAddKindergarten(activeRoute.id, kg)}
-                          >
-                            {inAnotherRoute ? 'Move here' : 'Add'}
-                          </Button>
-                        )}
-                      </div>
-                    );
-                  })}
+                      );
+                    })
+                  )}
                 </div>
               </GlassPanel>
             </div>
@@ -577,24 +641,30 @@ export const RoutesView: React.FC<RoutesViewProps> = ({
         </div>
       )}
 
-      {/* Exact Move Confirmation Modal */}
+      {/* Move Confirmation Modal */}
       <Modal
         open={Boolean(moveConflict)}
         onClose={() => !movingKg && setMoveConflict(null)}
-        title={moveConflict?.concurrentChange ? 'Route Membership Changed' : 'Move Kindergarten to Route'}
+        title={
+          moveConflict?.concurrentChange ? 'Route Membership Changed' : 'Move Kindergarten to Route'
+        }
         maxWidthClass="max-w-md"
       >
         {moveConflict && (
           <div className="space-y-4">
-            <div className="p-3.5 rounded-xl bg-[var(--status-warning-soft)] border border-[var(--status-warning)]/35 flex items-start gap-2.5">
-              <AlertTriangle className="w-5 h-5 text-[var(--status-warning)] shrink-0 mt-0.5" />
-              <div className="space-y-1 text-sm">
-                <p className="font-semibold" style={{ color: 'var(--text-heading)' }}>
+            <div className="p-4 rounded-xl bg-[var(--status-warning-soft)] border border-[var(--status-warning-border)] flex items-start gap-3">
+              <AlertTriangle
+                className="w-5 h-5 text-[var(--status-warning-text)] shrink-0 mt-0.5"
+                aria-hidden="true"
+              />
+              <div className="space-y-1.5 text-sm">
+                <p className="font-semibold leading-snug" style={{ color: 'var(--text-heading)' }}>
                   {moveConflict.message}
                 </p>
                 {moveConflict.concurrentChange && (
-                  <p className="text-xs font-medium" style={{ color: 'var(--text-muted)' }}>
-                    Another dispatcher updated this kindergarten&apos;s route while you were reviewing. Confirm below to proceed with the latest state.
+                  <p className="text-sm leading-relaxed" style={{ color: 'var(--text-body-color)' }}>
+                    Another dispatcher updated this kindergarten&apos;s route while you were
+                    reviewing. Confirm below to proceed with the latest state.
                   </p>
                 )}
               </div>
@@ -606,7 +676,7 @@ export const RoutesView: React.FC<RoutesViewProps> = ({
               </Button>
               {moveConflict.requiresMoveConfirmation && (
                 <Button variant="primary" onClick={handleConfirmMove} loading={movingKg}>
-                  Move
+                  Move kindergarten
                 </Button>
               )}
             </div>
