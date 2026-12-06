@@ -317,6 +317,35 @@ export const AdminDashboard: React.FC = () => {
   };
 
   // PDF Import Callback
+  const handleTransferDeliveryDriver = async (
+    assignmentId: number,
+    params: {
+      targetDriverId: string | null;
+      mode: 'DriverOnly' | 'MoveToRoute';
+      targetRouteId?: number | null;
+    }
+  ) => {
+    setActionError(null);
+    try {
+      const updated = await api.deliveries.transferDriver(assignmentId, params);
+      await fetchAllData();
+      if (params.mode === 'MoveToRoute') {
+        showToast(
+          `Moved "${updated.kindergarten.name}" permanently to route "${updated.routeName || ''}"`
+        );
+      } else if (params.targetDriverId) {
+        showToast(
+          `Sent "${updated.kindergarten.name}" to ${updated.driverName || 'driver'} for ${selectedDate} only (refreshes next day)`
+        );
+      } else {
+        showToast(`Reverted "${updated.kindergarten.name}" back to its route's driver`);
+      }
+    } catch (err: any) {
+      setActionError(err.message || 'Failed to transfer delivery');
+      throw err;
+    }
+  };
+
   const handlePdfImported = async (result: PdfImportCommitResponse) => {
     if (result.deliveryDate !== selectedDate) {
       setSelectedDate(result.deliveryDate);
@@ -837,6 +866,9 @@ export const AdminDashboard: React.FC = () => {
             noRouteCount={noRouteCount}
             routeWithoutDriverCount={routeWithoutDriverCount}
             onAssignDriverToRoute={handleAssignDriverToRoute}
+            onAddKindergartenToRoute={handleAddKindergartenToRoute}
+            onRemoveKindergartenFromRoute={handleRemoveKindergartenFromRoute}
+            onTransferDeliveryDriver={handleTransferDeliveryDriver}
             onToggleDelivered={handleToggleDelivered}
             onOptimizeDriver={handleOptimizeDriver}
             onMoveStop={handleMoveStop}

@@ -11,10 +11,19 @@ public class DeliveryAssignment
 
     /// <summary>
     /// Legacy nullable FK to ApplicationUser preserved for historical records.
-    /// Active daily driver assignment is resolved through Kindergarten.RouteId + DailyRouteAssignment.
+    /// Active daily driver assignment is resolved through OverrideDriverId (for one-day transfers)
+    /// or Kindergarten.RouteId + DailyRouteAssignment.
     /// </summary>
     public string? DriverId { get; set; }
     public ApplicationUser? Driver { get; set; }
+
+    /// <summary>
+    /// Optional single-date driver override when Dispatch sends a kindergarten to another driver
+    /// for this date only without changing its permanent route membership.
+    /// Automatically refreshes next day since overrides live only on that date's delivery record.
+    /// </summary>
+    public string? OverrideDriverId { get; set; }
+    public ApplicationUser? OverrideDriver { get; set; }
 
     public DateOnly DeliveryDate { get; set; }
 

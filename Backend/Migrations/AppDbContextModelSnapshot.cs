@@ -274,6 +274,9 @@ namespace Backend.Migrations
                     b.Property<int>("KindergartenId")
                         .HasColumnType("integer");
 
+                    b.Property<string>("OverrideDriverId")
+                        .HasColumnType("text");
+
                     b.Property<int>("SequenceOrder")
                         .HasColumnType("integer");
 
@@ -285,6 +288,8 @@ namespace Backend.Migrations
                     b.HasIndex("DeliveryDate");
 
                     b.HasIndex("DriverId");
+
+                    b.HasIndex("OverrideDriverId");
 
                     b.HasIndex("KindergartenId", "DeliveryDate")
                         .IsUnique();
@@ -579,9 +584,16 @@ namespace Backend.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.HasOne("Backend.Models.ApplicationUser", "OverrideDriver")
+                        .WithMany()
+                        .HasForeignKey("OverrideDriverId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.Navigation("Driver");
 
                     b.Navigation("Kindergarten");
+
+                    b.Navigation("OverrideDriver");
                 });
 
             modelBuilder.Entity("Backend.Models.Kindergarten", b =>

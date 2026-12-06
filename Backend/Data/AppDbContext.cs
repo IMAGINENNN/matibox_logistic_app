@@ -84,6 +84,13 @@ public class AppDbContext : IdentityDbContext<ApplicationUser>
                 .WithMany(u => u.DeliveryAssignments)
                 .HasForeignKey(d => d.DriverId)
                 .OnDelete(DeleteBehavior.SetNull);
+
+            entity.HasOne(d => d.OverrideDriver)
+                .WithMany()
+                .HasForeignKey(d => d.OverrideDriverId)
+                .OnDelete(DeleteBehavior.SetNull);
+
+            entity.HasIndex(d => d.OverrideDriverId);
         });
 
         builder.Entity<Car>(entity =>

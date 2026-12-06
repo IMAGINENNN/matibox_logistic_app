@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   ArrowDown,
   ArrowLeftRight,
+  ArrowRightLeft,
   ArrowUp,
   CheckCircle2,
   Clock,
@@ -23,7 +24,8 @@ import {
   DeliveryAssignment,
   DeliveryRoute,
   Driver,
-  RouteAssignmentConflict
+  RouteAssignmentConflict,
+  RouteMoveConflict
 } from '../../types';
 import { buildMapsHref } from '../../utils/date';
 import { GlassPanel } from '../GlassPanel';
@@ -31,6 +33,7 @@ import { LogisticsMap } from '../LogisticsMap';
 import { Badge } from '../ui/Badge';
 import { Button } from '../ui/Button';
 import { EmptyState } from '../ui/EmptyState';
+import { AssignKindergartenRouteModal, SendToDriverModal } from './StopTransferModals';
 
 interface DispatchWorkspaceProps {
   swapSplitPanels: boolean;
@@ -50,6 +53,20 @@ interface DispatchWorkspaceProps {
     routeId: number,
     driverId: string | null
   ) => Promise<RouteAssignmentConflict | null>;
+  onAddKindergartenToRoute: (
+    routeId: number,
+    kindergartenId: number,
+    options?: { confirmMove?: boolean; expectedCurrentRouteId?: number | null }
+  ) => Promise<RouteMoveConflict | null>;
+  onRemoveKindergartenFromRoute: (routeId: number, kindergartenId: number) => Promise<void>;
+  onTransferDeliveryDriver: (
+    assignmentId: number,
+    params: {
+      targetDriverId: string | null;
+      mode: 'DriverOnly' | 'MoveToRoute';
+      targetRouteId?: number | null;
+    }
+  ) => Promise<void>;
   onToggleDelivered: (assignment: DeliveryAssignment) => Promise<void>;
   onOptimizeDriver: (driverId: string) => Promise<void>;
   onMoveStop: (driverId: string, index: number, direction: -1 | 1) => Promise<void>;
@@ -74,6 +91,9 @@ export const DispatchWorkspace: React.FC<DispatchWorkspaceProps> = ({
   noRouteCount,
   routeWithoutDriverCount,
   onAssignDriverToRoute,
+  onAddKindergartenToRoute,
+  onRemoveKindergartenFromRoute,
+  onTransferDeliveryDriver,
   onToggleDelivered,
   onOptimizeDriver,
   onMoveStop,
@@ -84,8 +104,16 @@ export const DispatchWorkspace: React.FC<DispatchWorkspaceProps> = ({
 }) => {
   const [draggedStopId, setDraggedStopId] = useState<number | null>(null);
   const [dragOverStopId, setDragOverStopId] = useState<number | null>(null);
+  const [dragOverDriverId, setDragOverDriverId] = useState<string | null>(null);
   const [assignmentConflict, setAssignmentConflict] = useState<RouteAssignmentConflict | null>(null);
   const [busyRouteId, setBusyRouteId] = useState<number | null>(null);
+
+  // Map & List Action Modals
+  const [assignRouteTarget, setAssignRouteTarget] = useState<DeliveryAssignment | null>(null);
+  const [transferTarget, setTransferTarget] = useState<{
+    assignment: DeliveryAssignment;
+    initialDriverId?: string | null;
+  } | null>(null);
 
   const handleRouteDriverChange = async (routeId: number, driverId: string | null) => {
     setAssignmentConflict(null);
@@ -159,15 +187,21 @@ export const DispatchWorkspace: React.FC<DispatchWorkspaceProps> = ({
 
     return (
       <>
-        {a.routeName && (
+        {a.routeName ? (
           <Badge tone="info">
             <RouteIcon className="w-3 h-3" />
             {a.routeName}
           </Badge>
+        ) : (
+          <Badge tone="danger">
+            <AlertTriangle className="w-3 h-3" />
+            Not assigned to a route
+          </Badge>
         )}
-        <Badge tone="success">
+        <Badge tone={a.isDriverOverride ? 'warning' : 'success'}>
           <Truck className="w-3 h-3" />
           {a.driverName}
+          {a.isDriverOverride ? ' · Today only' : ''}
         </Badge>
       </>
     );
@@ -475,6 +509,8 @@ export const DispatchWorkspace: React.FC<DispatchWorkspaceProps> = ({
         assignments={filteredAssignments}
         drivers={drivers}
         onToggleDelivered={onToggleDelivered}
+        onAssignRoute={(a) => setAssignRouteTarget(a)}
+        onSendToDriver={(a) => setTransferTarget({ assignment: a })}
         heightClass="h-[360px] sm:h-[440px] lg:h-[520px]"
       />
     </GlassPanel>
@@ -670,19 +706,25 @@ export const DispatchWorkspace: React.FC<DispatchWorkspaceProps> = ({
                 )}
               </div>
 
-              <div className="mt-3 pt-2.5 border-t border-[var(--border-subtle)] flex items-center justify-between gap-2">
-                {a.assignmentStatus === 'NoRoute' ? (
-                  <Button variant="secondary" size="xs" onClick={onOpenRoutesTab}>
+              <div className="mt-3 pt-2.5 border-t border-[var(--border-subtle)] flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <Button
+                    variant="secondary"
+                    size="xs"
+                    onClick={() => setAssignRouteTarget(a)}
+                  >
                     <RouteIcon className="w-3.5 h-3.5" />
-                    Assign to Route
+                    {a.routeId ? 'Change Route' : 'Assign Route'}
                   </Button>
-                ) : (
-                  <span className="text-[11px] font-semibold" style={{ color: 'var(--text-muted)' }}>
-                    {a.assignmentStatus === 'Assigned'
-                      ? `Assigned via route "${a.routeName}"`
-                      : `Assign a driver to "${a.routeName}" below`}
-                  </span>
-                )}
+                  <Button
+                    variant="secondary"
+                    size="xs"
+                    onClick={() => setTransferTarget({ assignment: a })}
+                  >
+                    <ArrowRightLeft className="w-3.5 h-3.5" />
+                    Send to Driver
+                  </Button>
+                </div>
 
                 <Button
                   variant={a.isDelivered ? 'success' : 'secondary'}
@@ -785,8 +827,28 @@ export const DispatchWorkspace: React.FC<DispatchWorkspaceProps> = ({
             const driverColor = drv.color || '#276EF1';
 
             return (
-              <GlassPanel
+              <div
                 key={`under_map_drv_${drv.id}`}
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  if (dragOverDriverId !== drv.id) setDragOverDriverId(drv.id);
+                }}
+                onDragLeave={() => setDragOverDriverId((cur) => (cur === drv.id ? null : cur))}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  setDragOverDriverId(null);
+                  if (draggedStopId === null) return;
+                  const draggedStop = assignments.find((a) => a.id === draggedStopId);
+                  setDraggedStopId(null);
+                  if (draggedStop && draggedStop.driverId !== drv.id) {
+                    setTransferTarget({ assignment: draggedStop, initialDriverId: drv.id });
+                  }
+                }}
+                className={`rounded-2xl transition ${
+                  dragOverDriverId === drv.id ? 'drop-zone-active' : ''
+                }`}
+              >
+              <GlassPanel
                 title={
                   <div className="flex items-center gap-2 flex-wrap">
                     <span
@@ -939,11 +1001,25 @@ export const DispatchWorkspace: React.FC<DispatchWorkspaceProps> = ({
                                 <span className="font-semibold" style={{ color: 'var(--text-body-color)' }}>
                                   Tot: {stop.total}
                                 </span>
+                                {stop.isDriverOverride && (
+                                  <span className="px-1.5 py-0.2 rounded-md bg-[var(--status-warning-soft)] text-[var(--status-warning)] font-bold">
+                                    Today only{stop.routeName ? ` (${stop.routeName})` : ''}
+                                  </span>
+                                )}
                               </div>
                             </div>
                           </div>
 
                           <div className="flex items-center gap-1 shrink-0 ml-auto">
+                            <button
+                              type="button"
+                              onClick={() => setTransferTarget({ assignment: stop })}
+                              title="Send to another driver or move to another route"
+                              aria-label={`Send ${k.name} to another driver`}
+                              className="p-1.5 rounded-lg surface-card border border-[var(--border-subtle)] hover:border-[var(--accent-primary)] cursor-pointer"
+                            >
+                              <ArrowRightLeft className="w-3 h-3 text-[var(--accent-primary-vivid)]" />
+                            </button>
                             <button
                               type="button"
                               onClick={() => onMoveStop(drv.id, idx, -1)}
@@ -976,10 +1052,33 @@ export const DispatchWorkspace: React.FC<DispatchWorkspaceProps> = ({
                   )}
                 </div>
               </GlassPanel>
+              </div>
             );
           })}
         </div>
       </section>
+
+      {/* Assign Kindergarten to Route Modal (from Map Card or Delivery List) */}
+      <AssignKindergartenRouteModal
+        assignment={assignRouteTarget}
+        routes={routes}
+        selectedDate={selectedDate}
+        onClose={() => setAssignRouteTarget(null)}
+        onAddKindergartenToRoute={onAddKindergartenToRoute}
+        onRemoveKindergartenFromRoute={onRemoveKindergartenFromRoute}
+        onOpenRoutesTab={onOpenRoutesTab}
+      />
+
+      {/* Send Kindergarten to Another Driver Modal (Today Only vs Move Permanently to Route) */}
+      <SendToDriverModal
+        assignment={transferTarget?.assignment ?? null}
+        initialDriverId={transferTarget?.initialDriverId}
+        routes={routes}
+        drivers={drivers}
+        selectedDate={selectedDate}
+        onClose={() => setTransferTarget(null)}
+        onTransfer={onTransferDeliveryDriver}
+      />
     </div>
   );
 };

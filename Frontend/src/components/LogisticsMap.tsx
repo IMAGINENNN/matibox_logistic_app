@@ -15,7 +15,8 @@ import {
   LocateFixed,
   Layers,
   Route as RouteIcon,
-  AlertTriangle
+  AlertTriangle,
+  ArrowRightLeft
 } from 'lucide-react';
 
 // Matibox Central Dispatch Hub coordinates — Maridalsveien 300, 0872 Oslo
@@ -185,6 +186,8 @@ interface LogisticsMapProps {
   assignments: DeliveryAssignment[];
   drivers?: Driver[];
   onToggleDelivered?: (assignment: DeliveryAssignment) => void;
+  onAssignRoute?: (assignment: DeliveryAssignment) => void;
+  onSendToDriver?: (assignment: DeliveryAssignment) => void;
   heightClass?: string;
 }
 
@@ -192,6 +195,8 @@ export const LogisticsMap: React.FC<LogisticsMapProps> = ({
   assignments,
   drivers = [],
   onToggleDelivered,
+  onAssignRoute,
+  onSendToDriver,
   heightClass = 'h-[480px] sm:h-[540px]'
 }) => {
   const [fitSignal, setFitSignal] = useState(0);
@@ -439,10 +444,15 @@ export const LogisticsMap: React.FC<LogisticsMapProps> = ({
 
                     {a.assignmentStatus === 'Assigned' && (
                       <div className="space-y-1">
-                        {a.routeName && (
+                        {a.routeName ? (
                           <div className="inline-flex items-center gap-1 font-semibold text-slate-700">
                             <RouteIcon className="w-3.5 h-3.5 text-blue-600" />
                             Route: {a.routeName}
+                          </div>
+                        ) : (
+                          <div className="inline-flex items-center gap-1 text-red-700 font-semibold">
+                            <AlertTriangle className="w-3.5 h-3.5" />
+                            Not assigned to a route
                           </div>
                         )}
                         <div className="flex items-center gap-1.5 font-semibold text-slate-900">
@@ -451,11 +461,43 @@ export const LogisticsMap: React.FC<LogisticsMapProps> = ({
                             style={{ backgroundColor: pinColor }}
                           />
                           <User className="w-3.5 h-3.5" />
-                          {a.driverName}
+                          <span>{a.driverName}</span>
                         </div>
+                        {a.isDriverOverride && (
+                          <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-amber-50 text-amber-900 border border-amber-300 font-semibold text-[11px]">
+                            <ArrowRightLeft className="w-3 h-3" />
+                            Today only · refreshes next day
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>
+
+                  {/* Dispatcher Actions directly in the Map Card */}
+                  {(onAssignRoute || onSendToDriver) && (
+                    <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-slate-200">
+                      {onAssignRoute && (
+                        <button
+                          type="button"
+                          onClick={() => onAssignRoute(a)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold cursor-pointer transition"
+                        >
+                          <RouteIcon className="w-3.5 h-3.5" />
+                          {a.routeId ? 'Change Route' : 'Assign to Route'}
+                        </button>
+                      )}
+                      {onSendToDriver && (
+                        <button
+                          type="button"
+                          onClick={() => onSendToDriver(a)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-semibold cursor-pointer transition"
+                        >
+                          <ArrowRightLeft className="w-3.5 h-3.5" />
+                          Send to Driver
+                        </button>
+                      )}
+                    </div>
+                  )}
 
                   <div className="flex items-center gap-2 pt-1">
                     {mapsHref && (

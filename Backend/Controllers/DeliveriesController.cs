@@ -5,6 +5,7 @@ using Backend.Hubs;
 using Backend.Models;
 using Backend.Services;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
@@ -17,15 +18,18 @@ namespace Backend.Controllers;
 public class DeliveriesController : ControllerBase
 {
     private readonly AppDbContext _db;
+    private readonly UserManager<ApplicationUser> _userManager;
     private readonly RouteOptimizerService _optimizer;
     private readonly IHubContext<LogisticsHub> _hub;
 
     public DeliveriesController(
         AppDbContext db,
+        UserManager<ApplicationUser> userManager,
         RouteOptimizerService optimizer,
         IHubContext<LogisticsHub> hub)
     {
         _db = db;
+        _userManager = userManager;
         _optimizer = optimizer;
         _hub = hub;
     }
@@ -35,8 +39,8 @@ public class DeliveriesController : ControllerBase
 
     /// <summary>
     /// Returns ONLY kindergartens scheduled for the selected date (never auto-creates deliveries).
-    /// - Admin/Dispatcher: all scheduled deliveries for the date, resolved against routes & daily route assignments.
-    /// - Driver: ONLY the intersection of kindergartens in their assigned route for that date AND scheduled for that date.
+    /// - Admin/Dispatcher: all scheduled deliveries for the date, resolved against OverrideDriverId or routes & daily route assignments.
+    /// - Driver: ONLY stops whose effective driver for that date is this driver (guaranteeing no two drivers ever share a kindergarten).
     /// </summary>
     [HttpGet]
     public async Task<ActionResult<List<DeliveryAssignmentDto>>> GetByDate([FromQuery] string? date)
@@ -49,7 +53,7 @@ public class DeliveriesController : ControllerBase
     }
 
     /// <summary>
-    /// Returns the authenticated driver's daily schedule: assigned route metadata + intersected stops.
+    /// Returns the authenticated driver's daily schedule: assigned route metadata + effective stops for the date.
     /// </summary>
     [HttpGet("my-day")]
     public async Task<ActionResult<DriverDailyScheduleDto>> GetMyDay(
@@ -72,9 +76,8 @@ public class DeliveriesController : ControllerBase
                 .ThenInclude(r => r.Kindergartens)
             .FirstOrDefaultAsync(a => a.DeliveryDate == targetDate && a.DriverId == targetDriverId);
 
-        var stops = routeAssignment == null
-            ? new List<DeliveryAssignmentDto>()
-            : await LoadAssignmentsForDateAsync(targetDate, targetDriverId);
+        // Includes stops from the driver's assigned route (minus any sent away today) PLUS any stops sent to this driver today!
+        var stops = await LoadAssignmentsForDateAsync(targetDate, targetDriverId);
 
         return Ok(new DriverDailyScheduleDto(
             DeliveryDate: targetDate.ToString("yyyy-MM-dd"),
@@ -127,6 +130,148 @@ public class DeliveriesController : ControllerBase
     }
 
     /// <summary>
+    /// Dispatcher action to send a scheduled kindergarten to another driver, either:
+    /// - Mode = "DriverOnly": sends this kindergarten to TargetDriverId for THIS DATE ONLY while keeping its permanent RouteId
+    ///   (original route driver immediately loses this stop so two drivers never share one kindergarten; next day refreshes back to its route).
+    /// - Mode = "MoveToRoute": permanently moves the kindergarten to TargetRouteId (or TargetDriver's route for this date)
+    ///   and clears any single-day driver override.
+    /// </summary>
+    [Authorize(Roles = "Admin,Dispatcher")]
+    [HttpPost("{id:int}/transfer-driver")]
+    public async Task<ActionResult<DeliveryAssignmentDto>> TransferDeliveryDriver(
+        int id,
+        [FromBody] TransferDeliveryDriverRequest request)
+    {
+        var mode = (request.Mode ?? string.Empty).Trim();
+        if (!mode.Equals("DriverOnly", StringComparison.OrdinalIgnoreCase) &&
+            !mode.Equals("MoveToRoute", StringComparison.OrdinalIgnoreCase))
+        {
+            return BadRequest(new { message = "Mode must be 'DriverOnly' or 'MoveToRoute'." });
+        }
+
+        await using var tx = await _db.Database.BeginTransactionAsync();
+
+        var delivery = await _db.DeliveryAssignments
+            .Include(d => d.Kindergarten)
+                .ThenInclude(k => k.Route)
+            .Include(d => d.OverrideDriver)
+            .FirstOrDefaultAsync(d => d.Id == id);
+
+        if (delivery == null)
+            return NotFound(new { message = "Scheduled delivery not found." });
+
+        var targetDate = delivery.DeliveryDate;
+
+        if (mode.Equals("DriverOnly", StringComparison.OrdinalIgnoreCase))
+        {
+            if (string.IsNullOrWhiteSpace(request.TargetDriverId))
+            {
+                // Revert override back to the route's driver for this date
+                delivery.OverrideDriverId = null;
+                delivery.OverrideDriver = null;
+                delivery.SequenceOrder = 0;
+            }
+            else
+            {
+                var driverId = request.TargetDriverId.Trim();
+                var driver = await _userManager.FindByIdAsync(driverId);
+                if (driver == null)
+                    return NotFound(new { message = "Target driver not found." });
+
+                if (!await _userManager.IsInRoleAsync(driver, "Driver"))
+                    return BadRequest(new { message = "Selected user is not a Driver." });
+
+                // If sending back to the same driver who already owns the kindergarten's route today, clear override cleanly
+                string? routeDriverId = null;
+                if (delivery.Kindergarten.RouteId.HasValue)
+                {
+                    routeDriverId = await _db.DailyRouteAssignments
+                        .Where(a => a.DeliveryDate == targetDate && a.RouteId == delivery.Kindergarten.RouteId.Value)
+                        .Select(a => a.DriverId)
+                        .FirstOrDefaultAsync();
+                }
+
+                if (routeDriverId == driverId)
+                {
+                    delivery.OverrideDriverId = null;
+                    delivery.OverrideDriver = null;
+                }
+                else
+                {
+                    delivery.OverrideDriverId = driverId;
+                    delivery.OverrideDriver = driver;
+                }
+
+                delivery.SequenceOrder = 0;
+            }
+
+            await _db.SaveChangesAsync();
+            await tx.CommitAsync();
+        }
+        else // MoveToRoute
+        {
+            int? destRouteId = request.TargetRouteId;
+
+            if (!destRouteId.HasValue && !string.IsNullOrWhiteSpace(request.TargetDriverId))
+            {
+                var driverId = request.TargetDriverId.Trim();
+                destRouteId = await _db.DailyRouteAssignments
+                    .Where(a => a.DeliveryDate == targetDate && a.DriverId == driverId)
+                    .Select(a => (int?)a.RouteId)
+                    .FirstOrDefaultAsync();
+            }
+
+            if (!destRouteId.HasValue)
+            {
+                await tx.RollbackAsync();
+                return BadRequest(new
+                {
+                    message = "The selected driver has no route assigned for this date. Choose a destination route or send to the driver for today only."
+                });
+            }
+
+            var targetRoute = await _db.DeliveryRoutes.FirstOrDefaultAsync(r => r.Id == destRouteId.Value);
+            if (targetRoute == null)
+            {
+                await tx.RollbackAsync();
+                return NotFound(new { message = "Destination route not found." });
+            }
+
+            // Permanently move kindergarten to target route and clear single-day override so it follows the new route cleanly
+            delivery.Kindergarten.RouteId = targetRoute.Id;
+            delivery.Kindergarten.Route = targetRoute;
+            delivery.OverrideDriverId = null;
+            delivery.OverrideDriver = null;
+            delivery.SequenceOrder = 0;
+            targetRoute.UpdatedAt = DateTime.UtcNow;
+
+            await _db.SaveChangesAsync();
+            await tx.CommitAsync();
+        }
+
+        await _hub.Clients.All.SendAsync("LogisticsChanged", new
+        {
+            type = "DeliveryTransferred",
+            date = targetDate.ToString("yyyy-MM-dd"),
+            assignmentId = delivery.Id,
+            kindergartenId = delivery.KindergartenId,
+            mode
+        });
+
+        DailyRouteAssignment? dailyRoute = null;
+        if (delivery.Kindergarten.RouteId.HasValue)
+        {
+            dailyRoute = await _db.DailyRouteAssignments
+                .Include(a => a.Driver)
+                .FirstOrDefaultAsync(a =>
+                    a.DeliveryDate == targetDate &&
+                    a.RouteId == delivery.Kindergarten.RouteId.Value);
+        }
+
+        return Ok(MapDto(delivery, dailyRoute));
+    }
+
+    /// <summary>
     /// Legacy individual stop claiming endpoint — disabled to enforce route-based daily assignment rules.
     /// </summary>
     [HttpPost("{id:int}/claim")]
@@ -159,12 +304,12 @@ public class DeliveriesController : ControllerBase
     {
         return BadRequest(new
         {
-            message = "Individual stop driver assignment is disabled. Add the kindergarten to a route and assign that route to a driver for the date."
+            message = "Individual stop driver assignment is disabled. Use route assignment or /api/deliveries/{id}/transfer-driver with explicit mode choice."
         });
     }
 
     /// <summary>
-    /// Hybrid Priority (Time Deadline) + Haversine Distance optimization for a driver's assigned route on a date.
+    /// Hybrid Priority (Time Deadline) + Haversine Distance optimization for a driver's effective stops on a date.
     /// </summary>
     [HttpPost("optimize")]
     public async Task<ActionResult<List<DeliveryAssignmentDto>>> OptimizeRoute([FromBody] OptimizeRouteRequest request)
@@ -182,16 +327,9 @@ public class DeliveriesController : ControllerBase
 
         var targetDate = OsloTime.ParseOrToday(request.Date);
 
-        var routeAssignment = await _db.DailyRouteAssignments
-            .FirstOrDefaultAsync(a => a.DeliveryDate == targetDate && a.DriverId == targetDriverId);
-
-        if (routeAssignment == null)
-            return BadRequest(new { message = "No route is assigned to this driver for the selected date." });
-
-        var stops = await _db.DeliveryAssignments
-            .Include(d => d.Kindergarten)
-            .Where(d => d.DeliveryDate == targetDate && d.Kindergarten.RouteId == routeAssignment.RouteId)
-            .ToListAsync();
+        var stops = await LoadDriverEffectiveStopEntitiesAsync(targetDate, targetDriverId);
+        if (stops.Count == 0)
+            return BadRequest(new { message = "No stops are assigned to this driver for the selected date." });
 
         _optimizer.OptimizeDriverStops(stops, request.StartLatitude, request.StartLongitude);
         await _db.SaveChangesAsync();
@@ -200,8 +338,7 @@ public class DeliveriesController : ControllerBase
         {
             type = "RouteOptimized",
             date = targetDate.ToString("yyyy-MM-dd"),
-            driverId = targetDriverId,
-            routeId = routeAssignment.RouteId
+            driverId = targetDriverId
         });
 
         var items = await LoadAssignmentsForDateAsync(targetDate, IsAdminOrDispatcher ? null : currentUserId);
@@ -209,7 +346,7 @@ public class DeliveriesController : ControllerBase
     }
 
     /// <summary>
-    /// Manual override of SequenceOrder for a driver's assigned route stops on a date.
+    /// Manual override of SequenceOrder for a driver's effective stops on a date.
     /// </summary>
     [HttpPut("reorder")]
     public async Task<ActionResult<List<DeliveryAssignmentDto>>> ReorderRoute([FromBody] ReorderRouteRequest request)
@@ -227,16 +364,9 @@ public class DeliveriesController : ControllerBase
 
         var targetDate = OsloTime.ParseOrToday(request.Date);
 
-        var routeAssignment = await _db.DailyRouteAssignments
-            .FirstOrDefaultAsync(a => a.DeliveryDate == targetDate && a.DriverId == targetDriverId);
-
-        if (routeAssignment == null)
-            return BadRequest(new { message = "No route is assigned to this driver for the selected date." });
-
-        var driverStops = await _db.DeliveryAssignments
-            .Include(d => d.Kindergarten)
-            .Where(d => d.DeliveryDate == targetDate && d.Kindergarten.RouteId == routeAssignment.RouteId)
-            .ToListAsync();
+        var driverStops = await LoadDriverEffectiveStopEntitiesAsync(targetDate, targetDriverId);
+        if (driverStops.Count == 0)
+            return BadRequest(new { message = "No stops are assigned to this driver for the selected date." });
 
         var allowedIds = driverStops.Select(s => s.Id).ToHashSet();
         if (!IsAdminOrDispatcher && request.OrderedAssignmentIds.Any(id => !allowedIds.Contains(id)))
@@ -269,8 +399,7 @@ public class DeliveriesController : ControllerBase
         {
             type = "RouteReordered",
             date = targetDate.ToString("yyyy-MM-dd"),
-            driverId = targetDriverId,
-            routeId = routeAssignment.RouteId
+            driverId = targetDriverId
         });
 
         var items = await LoadAssignmentsForDateAsync(targetDate, IsAdminOrDispatcher ? null : currentUserId);
@@ -279,7 +408,7 @@ public class DeliveriesController : ControllerBase
 
     /// <summary>
     /// Toggle IsDelivered status and broadcast immediately to Admin, Dispatchers & Drivers via SignalR.
-    /// Drivers can only update stops belonging to their assigned route on that delivery date.
+    /// Drivers can only update stops where they are the single effective driver on that delivery date.
     /// </summary>
     [HttpPatch("{id:int}/toggle-delivered")]
     public async Task<ActionResult<DeliveryAssignmentDto>> ToggleDelivered(
@@ -293,6 +422,7 @@ public class DeliveriesController : ControllerBase
         var assignment = await _db.DeliveryAssignments
             .Include(d => d.Kindergarten)
                 .ThenInclude(k => k.Route)
+            .Include(d => d.OverrideDriver)
             .FirstOrDefaultAsync(d => d.Id == id);
 
         if (assignment == null)
@@ -308,7 +438,7 @@ public class DeliveriesController : ControllerBase
                     a.RouteId == assignment.Kindergarten.RouteId.Value);
         }
 
-        var authorizedDriverId = dailyRoute?.DriverId;
+        var authorizedDriverId = assignment.OverrideDriverId ?? dailyRoute?.DriverId;
         if (!IsAdminOrDispatcher && authorizedDriverId != userId)
         {
             return Forbid();
@@ -333,7 +463,7 @@ public class DeliveriesController : ControllerBase
     }
 
     /// <summary>
-    /// Resets daily driver route assignments, stop ordering, and delivered checkmarks for the specified date.
+    /// Resets daily driver route assignments, single-day driver overrides, stop ordering, and delivered checkmarks for the specified date.
     /// Does NOT delete scheduled deliveries or auto-create missing ones.
     /// </summary>
     [Authorize(Roles = "Admin,Dispatcher")]
@@ -356,6 +486,7 @@ public class DeliveriesController : ControllerBase
 
         foreach (var d in deliveries)
         {
+            d.OverrideDriverId = null;
             d.SequenceOrder = 0;
             d.IsDelivered = false;
             d.DeliveredAt = null;
@@ -373,6 +504,22 @@ public class DeliveriesController : ControllerBase
         return Ok(items);
     }
 
+    private async Task<List<DeliveryAssignment>> LoadDriverEffectiveStopEntitiesAsync(DateOnly date, string driverId)
+    {
+        var assignedRouteId = await _db.DailyRouteAssignments
+            .Where(a => a.DeliveryDate == date && a.DriverId == driverId)
+            .Select(a => (int?)a.RouteId)
+            .FirstOrDefaultAsync();
+
+        return await _db.DeliveryAssignments
+            .Include(d => d.Kindergarten)
+            .Where(d =>
+                d.DeliveryDate == date &&
+                (d.OverrideDriverId == driverId ||
+                 (d.OverrideDriverId == null && assignedRouteId != null && d.Kindergarten.RouteId == assignedRouteId.Value)))
+            .ToListAsync();
+    }
+
     private async Task<List<DeliveryAssignmentDto>> LoadAssignmentsForDateAsync(
         DateOnly date,
         string? driverOnlyFilterId)
@@ -382,37 +529,30 @@ public class DeliveriesController : ControllerBase
             .Where(a => a.DeliveryDate == date)
             .ToDictionaryAsync(a => a.RouteId);
 
-        IQueryable<DeliveryAssignment> query = _db.DeliveryAssignments
+        var items = await _db.DeliveryAssignments
             .Include(d => d.Kindergarten)
                 .ThenInclude(k => k.Route)
-            .Where(d => d.DeliveryDate == date);
+            .Include(d => d.OverrideDriver)
+            .Where(d => d.DeliveryDate == date)
+            .ToListAsync();
+
+        var mapped = items.Select(d =>
+        {
+            DailyRouteAssignment? routeAssignment = null;
+            if (d.Kindergarten.RouteId.HasValue)
+            {
+                dailyRouteMap.TryGetValue(d.Kindergarten.RouteId.Value, out routeAssignment);
+            }
+            return MapDto(d, routeAssignment);
+        });
 
         if (!string.IsNullOrEmpty(driverOnlyFilterId))
         {
-            var driverRouteAssignment = dailyRouteMap.Values
-                .FirstOrDefault(a => a.DriverId == driverOnlyFilterId);
-
-            if (driverRouteAssignment == null)
-            {
-                return new List<DeliveryAssignmentDto>();
-            }
-
-            var assignedRouteId = driverRouteAssignment.RouteId;
-            query = query.Where(d => d.Kindergarten.RouteId == assignedRouteId);
+            // Strict single-driver ownership: a driver ONLY sees stops where they are the effective driver
+            mapped = mapped.Where(dto => dto.DriverId == driverOnlyFilterId);
         }
 
-        var items = await query.ToListAsync();
-
-        return items
-            .Select(d =>
-            {
-                DailyRouteAssignment? routeAssignment = null;
-                if (d.Kindergarten.RouteId.HasValue)
-                {
-                    dailyRouteMap.TryGetValue(d.Kindergarten.RouteId.Value, out routeAssignment);
-                }
-                return MapDto(d, routeAssignment);
-            })
+        return mapped
             .OrderBy(dto => dto.AssignmentStatus switch
             {
                 "NoRoute" => 0,
@@ -433,11 +573,15 @@ public class DeliveriesController : ControllerBase
         var effectiveTime = !string.IsNullOrWhiteSpace(d.DeliveryTime) ? d.DeliveryTime! : kg.Time;
         var effectiveTotal = d.Total ?? kg.Total;
 
-        var status = !kg.RouteId.HasValue
-            ? "NoRoute"
-            : routeAssignment == null
-                ? "RouteWithoutDriver"
-                : "Assigned";
+        var hasOverride = !string.IsNullOrWhiteSpace(d.OverrideDriverId) && d.OverrideDriver != null;
+        var effectiveDriver = hasOverride ? d.OverrideDriver : routeAssignment?.Driver;
+        var effectiveDriverId = hasOverride ? d.OverrideDriverId : routeAssignment?.DriverId;
+
+        var status = effectiveDriverId != null
+            ? "Assigned"
+            : !kg.RouteId.HasValue
+                ? "NoRoute"
+                : "RouteWithoutDriver";
 
         return new DeliveryAssignmentDto(
             Id: d.Id,
@@ -445,17 +589,19 @@ public class DeliveriesController : ControllerBase
             Kindergarten: KindergartensController.ToDto(kg),
             RouteId: kg.RouteId,
             RouteName: kg.Route?.Name,
-            DriverId: routeAssignment?.DriverId,
-            DriverName: routeAssignment?.Driver?.Name,
-            DriverCar: routeAssignment?.Driver?.Car,
-            DriverColor: routeAssignment?.Driver != null ? (routeAssignment.Driver.Color ?? "#276EF1") : null,
+            DriverId: effectiveDriverId,
+            DriverName: effectiveDriver?.Name,
+            DriverCar: effectiveDriver?.Car,
+            DriverColor: effectiveDriver != null ? (effectiveDriver.Color ?? "#276EF1") : null,
             DeliveryDate: d.DeliveryDate.ToString("yyyy-MM-dd"),
             DeliveryTime: effectiveTime,
             Total: effectiveTotal,
             SequenceOrder: d.SequenceOrder,
             IsDelivered: d.IsDelivered,
             DeliveredAt: d.DeliveredAt,
-            AssignmentStatus: status
+            AssignmentStatus: status,
+            IsDriverOverride: hasOverride,
+            RouteDriverName: routeAssignment?.Driver?.Name
         );
     }
 }

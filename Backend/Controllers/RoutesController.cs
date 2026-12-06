@@ -42,6 +42,7 @@ public class RoutesController : ControllerBase
             .ToDictionaryAsync(a => a.RouteId);
 
         var dailyDeliveries = await _db.DeliveryAssignments
+            .Include(d => d.OverrideDriver)
             .Where(d => d.DeliveryDate == targetDate)
             .ToDictionaryAsync(d => d.KindergartenId);
 
@@ -67,6 +68,7 @@ public class RoutesController : ControllerBase
 
         var kgIds = route.Kindergartens.Select(k => k.Id).ToList();
         var dailyDeliveries = await _db.DeliveryAssignments
+            .Include(d => d.OverrideDriver)
             .Where(d => d.DeliveryDate == targetDate && kgIds.Contains(d.KindergartenId))
             .ToDictionaryAsync(d => d.KindergartenId);
 
@@ -154,6 +156,7 @@ public class RoutesController : ControllerBase
             .ToDictionaryAsync(a => a.RouteId);
         var kgIds = route.Kindergartens.Select(k => k.Id).ToList();
         var dailyDeliveries = await _db.DeliveryAssignments
+            .Include(d => d.OverrideDriver)
             .Where(d => d.DeliveryDate == targetDate && kgIds.Contains(d.KindergartenId))
             .ToDictionaryAsync(d => d.KindergartenId);
 
@@ -306,6 +309,16 @@ public class RoutesController : ControllerBase
             .Where(r => r.Id == routeId)
             .ExecuteUpdateAsync(s => s.SetProperty(r => r.UpdatedAt, DateTime.UtcNow));
 
+        // If a date was provided, clear any single-day override for that date so the kindergarten follows its newly assigned route cleanly
+        if (!string.IsNullOrWhiteSpace(date) && DateOnly.TryParse(date, out var parsedDate))
+        {
+            await _db.DeliveryAssignments
+                .Where(d => d.KindergartenId == kg.Id && d.DeliveryDate == parsedDate && d.OverrideDriverId != null)
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(d => d.OverrideDriverId, (string?)null)
+                    .SetProperty(d => d.SequenceOrder, 0));
+        }
+
         await tx.CommitAsync();
 
         await _hub.Clients.All.SendAsync("LogisticsChanged", new
@@ -367,6 +380,7 @@ public class RoutesController : ControllerBase
 
         var kgIds = route.Kindergartens.Select(k => k.Id).ToList();
         var dailyDeliveries = await _db.DeliveryAssignments
+            .Include(d => d.OverrideDriver)
             .AsNoTracking()
             .Where(d => d.DeliveryDate == targetDate && kgIds.Contains(d.KindergartenId))
             .ToDictionaryAsync(d => d.KindergartenId);
@@ -428,7 +442,9 @@ public class RoutesController : ControllerBase
                     scheduled,
                     scheduled ? (d!.DeliveryTime ?? k.Time) : null,
                     scheduled ? (d!.Total ?? k.Total) : null,
-                    scheduled && d!.IsDelivered
+                    scheduled && d!.IsDelivered,
+                    scheduled ? d!.OverrideDriverId : null,
+                    scheduled ? d!.OverrideDriver?.Name : null
                 );
             })
             .ToList();

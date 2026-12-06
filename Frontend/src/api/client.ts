@@ -463,6 +463,21 @@ export const api = {
         body: JSON.stringify({ isDelivered })
       });
       return handleResponse<DeliveryAssignment>(res);
+    },
+    transferDriver: async (
+      id: number,
+      params: {
+        targetDriverId: string | null;
+        mode: 'DriverOnly' | 'MoveToRoute';
+        targetRouteId?: number | null;
+      }
+    ): Promise<DeliveryAssignment> => {
+      const res = await fetch(`${API_BASE}/api/deliveries/${id}/transfer-driver`, {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify(params)
+      });
+      return handleResponse<DeliveryAssignment>(res);
     }
   }
 };

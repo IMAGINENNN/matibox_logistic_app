@@ -261,12 +261,15 @@ public class DriversController : ControllerBase
         }
 
         var assignedDeliveries = await _db.DeliveryAssignments
-            .Where(d => d.DriverId == id)
+            .Where(d => d.DriverId == id || d.OverrideDriverId == id)
             .ToListAsync();
 
         foreach (var delivery in assignedDeliveries)
         {
-            delivery.DriverId = null;
+            if (delivery.DriverId == id)
+                delivery.DriverId = null;
+            if (delivery.OverrideDriverId == id)
+                delivery.OverrideDriverId = null;
             delivery.SequenceOrder = 0;
         }
         await _db.SaveChangesAsync();

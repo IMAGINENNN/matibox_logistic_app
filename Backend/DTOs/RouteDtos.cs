@@ -14,7 +14,9 @@ public record RouteKindergartenDto(
     bool IsScheduledForDate,
     string? ScheduledTime,
     int? ScheduledTotal,
-    bool IsDelivered
+    bool IsDelivered,
+    string? OverrideDriverId = null,
+    string? OverrideDriverName = null
 );
 
 public record DeliveryRouteDto(

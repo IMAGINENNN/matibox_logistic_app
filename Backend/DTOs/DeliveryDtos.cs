@@ -16,7 +16,15 @@ public record DeliveryAssignmentDto(
     int SequenceOrder,
     bool IsDelivered,
     DateTime? DeliveredAt,
-    string AssignmentStatus // "NoRoute" | "RouteWithoutDriver" | "Assigned"
+    string AssignmentStatus, // "NoRoute" | "RouteWithoutDriver" | "Assigned"
+    bool IsDriverOverride = false,
+    string? RouteDriverName = null
+);
+
+public record TransferDeliveryDriverRequest(
+    string? TargetDriverId,
+    string Mode, // "DriverOnly" | "MoveToRoute"
+    int? TargetRouteId = null
 );
 
 public record DriverDailyScheduleDto(

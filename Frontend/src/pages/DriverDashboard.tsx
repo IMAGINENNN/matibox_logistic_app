@@ -838,6 +838,11 @@ export const DriverDashboard: React.FC = () => {
                             <Package className="w-3 h-3" />
                             Tot: {stop.total}
                           </Badge>
+                          {stop.isDriverOverride && (
+                            <Badge tone="info">
+                              Sent to you for today{stop.routeName ? ` (${stop.routeName})` : ''}
+                            </Badge>
+                          )}
                           {!k.hasCoordinates && <Badge tone="neutral">No coordinates</Badge>}
                         </div>
 

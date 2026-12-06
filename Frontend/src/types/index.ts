@@ -134,6 +134,8 @@ export interface DeliveryAssignment {
   isDelivered: boolean;
   deliveredAt: string | null;
   assignmentStatus: DeliveryAssignmentStatus;
+  isDriverOverride?: boolean;
+  routeDriverName?: string | null;
 }
 
 export interface DriverDailySchedule {
@@ -182,6 +184,8 @@ export interface RouteKindergarten {
   scheduledTime: string | null;
   scheduledTotal: number | null;
   isDelivered: boolean;
+  overrideDriverId?: string | null;
+  overrideDriverName?: string | null;
 }
 
 export interface DeliveryRoute {

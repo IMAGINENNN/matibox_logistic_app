@@ -269,4 +269,118 @@ public class RoutesAndDeliveriesIntegrationTests
         var received = await Task.WhenAny(hubEventReceived.Task, Task.Delay(TimeSpan.FromSeconds(5)));
         Assert.Same(hubEventReceived.Task, received);
     }
+
+    [Fact]
+    public async Task TransferDeliveryDriver_DriverOnlyKeepsRouteAndRefreshesNextDay_AndNeverDuplicatesAcrossDrivers()
+    {
+        await using var factory = new TestWebApplicationFactory();
+        await factory.InitializeAsync();
+        using var dispatcher = await factory.CreateAuthenticatedClientAsync("dispatcher@test.no", "disp123");
+        using var driver1 = await factory.CreateAuthenticatedClientAsync("driver1@test.no", "drv123");
+        using var driver2 = await factory.CreateAuthenticatedClientAsync("driver2@test.no", "drv123");
+
+        var routeA = await (await dispatcher.PostAsJsonAsync("/api/routes", new CreateRouteRequest("Route A")))
+            .Content.ReadFromJsonAsync<DeliveryRouteDto>();
+        var routeB = await (await dispatcher.PostAsJsonAsync("/api/routes", new CreateRouteRequest("Route B")))
+            .Content.ReadFromJsonAsync<DeliveryRouteDto>();
+
+        // Assign Route A -> Driver 1 and Route B -> Driver 2 on BOTH Day 1 and Day 2
+        foreach (var day in new[] { "2026-12-04", "2026-12-05" })
+        {
+            (await dispatcher.PutAsJsonAsync("/api/route-assignments",
+                new AssignRouteDriverRequest(day, routeA!.Id, factory.Driver1Id))).EnsureSuccessStatusCode();
+            (await dispatcher.PutAsJsonAsync("/api/route-assignments",
+                new AssignRouteDriverRequest(day, routeB!.Id, factory.Driver2Id))).EnsureSuccessStatusCode();
+        }
+
+        int kg1Id, kg2Id, kg3Id;
+        int day1Kg1DeliveryId, day1Kg2DeliveryId;
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var kg1 = new Kindergarten { Name = "Kg 1", Address = "Gate 1, 0150 Oslo", Time = "10:00", Total = 20, Latitude = 59.91, Longitude = 10.71, RouteId = routeA!.Id };
+            var kg2 = new Kindergarten { Name = "Kg 2", Address = "Gate 2, 0150 Oslo", Time = "10:15", Total = 30, Latitude = 59.92, Longitude = 10.72, RouteId = routeA.Id };
+            var kg3 = new Kindergarten { Name = "Kg 3", Address = "Gate 3, 0150 Oslo", Time = "10:30", Total = 40, Latitude = 59.93, Longitude = 10.73, RouteId = routeB!.Id };
+            db.Kindergartens.AddRange(kg1, kg2, kg3);
+            await db.SaveChangesAsync();
+
+            kg1Id = kg1.Id;
+            kg2Id = kg2.Id;
+            kg3Id = kg3.Id;
+
+            var d1 = new DateOnly(2026, 12, 4);
+            var d2 = new DateOnly(2026, 12, 5);
+            var deliv1_1 = new DeliveryAssignment { KindergartenId = kg1Id, DeliveryDate = d1, DeliveryTime = "10:00", Total = 20 };
+            var deliv1_2 = new DeliveryAssignment { KindergartenId = kg2Id, DeliveryDate = d1, DeliveryTime = "10:15", Total = 30 };
+            var deliv1_3 = new DeliveryAssignment { KindergartenId = kg3Id, DeliveryDate = d1, DeliveryTime = "10:30", Total = 40 };
+            var deliv2_1 = new DeliveryAssignment { KindergartenId = kg1Id, DeliveryDate = d2, DeliveryTime = "10:00", Total = 20 };
+            var deliv2_2 = new DeliveryAssignment { KindergartenId = kg2Id, DeliveryDate = d2, DeliveryTime = "10:15", Total = 30 };
+            var deliv2_3 = new DeliveryAssignment { KindergartenId = kg3Id, DeliveryDate = d2, DeliveryTime = "10:30", Total = 40 };
+            db.DeliveryAssignments.AddRange(deliv1_1, deliv1_2, deliv1_3, deliv2_1, deliv2_2, deliv2_3);
+            await db.SaveChangesAsync();
+
+            day1Kg1DeliveryId = deliv1_1.Id;
+            day1Kg2DeliveryId = deliv1_2.Id;
+        }
+
+        // Drivers cannot call transfer-driver
+        Assert.Equal(HttpStatusCode.Forbidden, (await driver1.PostAsJsonAsync(
+            $"/api/deliveries/{day1Kg2DeliveryId}/transfer-driver",
+            new TransferDeliveryDriverRequest(factory.Driver2Id, "DriverOnly"))).StatusCode);
+
+        // 1. Send Kg 2 to Driver 2 for Day 1 ONLY (keeps permanent Route A!)
+        var transferDayOnlyResp = await dispatcher.PostAsJsonAsync(
+            $"/api/deliveries/{day1Kg2DeliveryId}/transfer-driver",
+            new TransferDeliveryDriverRequest(factory.Driver2Id, "DriverOnly"));
+        transferDayOnlyResp.EnsureSuccessStatusCode();
+        var transferred = await transferDayOnlyResp.Content.ReadFromJsonAsync<DeliveryAssignmentDto>();
+        Assert.NotNull(transferred);
+        Assert.Equal(routeA!.Id, transferred!.RouteId);
+        Assert.Equal("Route A", transferred.RouteName);
+        Assert.Equal(factory.Driver2Id, transferred.DriverId);
+        Assert.True(transferred.IsDriverOverride);
+
+        // Day 1: Driver 1 has ONLY Kg 1; Driver 2 has Kg 2 + Kg 3 (ZERO overlap — strictly one driver per kindergarten!)
+        var d1Drv1 = await driver1.GetFromJsonAsync<DriverDailyScheduleDto>("/api/deliveries/my-day?date=2026-12-04");
+        var d1Drv2 = await driver2.GetFromJsonAsync<DriverDailyScheduleDto>("/api/deliveries/my-day?date=2026-12-04");
+        Assert.Single(d1Drv1!.Stops, s => s.KindergartenId == kg1Id);
+        Assert.DoesNotContain(d1Drv1.Stops, s => s.KindergartenId == kg2Id);
+        Assert.Equal(2, d1Drv2!.Stops.Count);
+        Assert.Contains(d1Drv2.Stops, s => s.KindergartenId == kg2Id && s.IsDriverOverride);
+        Assert.Contains(d1Drv2.Stops, s => s.KindergartenId == kg3Id && !s.IsDriverOverride);
+
+        // Driver 1 is FORBIDDEN from completing Kg 2 on Day 1, while Driver 2 CAN complete it
+        Assert.Equal(HttpStatusCode.Forbidden, (await driver1.PatchAsJsonAsync(
+            $"/api/deliveries/{day1Kg2DeliveryId}/toggle-delivered",
+            new ToggleDeliveredRequest(true))).StatusCode);
+        var drv2Complete = await driver2.PatchAsJsonAsync(
+            $"/api/deliveries/{day1Kg2DeliveryId}/toggle-delivered",
+            new ToggleDeliveredRequest(true));
+        drv2Complete.EnsureSuccessStatusCode();
+
+        // Day 2 (NEXT DAY): Kg 2 automatically refreshes back to Route A -> Driver 1!
+        var d2Drv1 = await driver1.GetFromJsonAsync<DriverDailyScheduleDto>("/api/deliveries/my-day?date=2026-12-05");
+        var d2Drv2 = await driver2.GetFromJsonAsync<DriverDailyScheduleDto>("/api/deliveries/my-day?date=2026-12-05");
+        Assert.Equal(2, d2Drv1!.Stops.Count);
+        Assert.Contains(d2Drv1.Stops, s => s.KindergartenId == kg2Id && !s.IsDriverOverride);
+        Assert.Single(d2Drv2!.Stops, s => s.KindergartenId == kg3Id);
+
+        // 2. Move Kg 1 permanently to Route B via MoveToRoute
+        var moveRouteResp = await dispatcher.PostAsJsonAsync(
+            $"/api/deliveries/{day1Kg1DeliveryId}/transfer-driver",
+            new TransferDeliveryDriverRequest(factory.Driver2Id, "MoveToRoute", TargetRouteId: routeB!.Id));
+        moveRouteResp.EnsureSuccessStatusCode();
+        var moved = await moveRouteResp.Content.ReadFromJsonAsync<DeliveryAssignmentDto>();
+        Assert.Equal(routeB.Id, moved!.RouteId);
+        Assert.Equal(factory.Driver2Id, moved.DriverId);
+        Assert.False(moved.IsDriverOverride);
+
+        // Both Day 1 AND Day 2 reflect the permanent move of Kg 1 to Route B (Driver 2)
+        var d2Drv1After = await driver1.GetFromJsonAsync<DriverDailyScheduleDto>("/api/deliveries/my-day?date=2026-12-05");
+        var d2Drv2After = await driver2.GetFromJsonAsync<DriverDailyScheduleDto>("/api/deliveries/my-day?date=2026-12-05");
+        Assert.Single(d2Drv1After!.Stops, s => s.KindergartenId == kg2Id);
+        Assert.Equal(2, d2Drv2After!.Stops.Count);
+        Assert.Contains(d2Drv2After.Stops, s => s.KindergartenId == kg1Id);
+        Assert.Contains(d2Drv2After.Stops, s => s.KindergartenId == kg3Id);
+    }
 }
