@@ -12,7 +12,7 @@ namespace Backend.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-[Authorize]
+[Authorize(Roles = "Admin,Dispatcher")]
 public class KindergartensController : ControllerBase
 {
     private readonly AppDbContext _db;

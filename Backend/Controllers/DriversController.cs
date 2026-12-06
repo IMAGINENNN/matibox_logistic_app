@@ -45,7 +45,14 @@ public class DriversController : ControllerBase
     [HttpGet]
     public async Task<ActionResult<List<DriverDto>>> GetAll()
     {
+        var isAdminOrDispatcher = User.IsInRole("Admin") || User.IsInRole("Dispatcher");
+        var currentUserId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+
         var drivers = await _userManager.GetUsersInRoleAsync("Driver");
+        if (!isAdminOrDispatcher)
+        {
+            drivers = drivers.Where(d => d.Id == currentUserId).ToList();
+        }
         var now = DateTime.UtcNow;
 
         var dtos = drivers
@@ -244,7 +251,15 @@ public class DriversController : ControllerBase
         if (driver == null)
             return NotFound();
 
-        // Unassign any deliveries assigned to this driver before deleting
+        // Remove daily route assignments and clear legacy driver links before deleting
+        var routeAssignments = await _db.DailyRouteAssignments
+            .Where(a => a.DriverId == id)
+            .ToListAsync();
+        if (routeAssignments.Count > 0)
+        {
+            _db.DailyRouteAssignments.RemoveRange(routeAssignments);
+        }
+
         var assignedDeliveries = await _db.DeliveryAssignments
             .Where(d => d.DriverId == id)
             .ToListAsync();
