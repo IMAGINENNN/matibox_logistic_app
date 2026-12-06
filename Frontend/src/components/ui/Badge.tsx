@@ -14,15 +14,15 @@ const TONE_CLASSES: Record<BadgeTone, string> = {
   neutral:
     'bg-[var(--surface-subtle)] text-[var(--text-body-color)] border-[var(--border-subtle)]',
   accent:
-    'bg-[var(--accent-primary-soft)] text-[var(--accent-primary-vivid)] border-[var(--accent-primary)]/30',
+    'bg-[var(--accent-primary-soft)] text-[var(--accent-primary-text)] border-[var(--accent-primary-border)]',
   info:
-    'bg-[var(--accent-primary-soft)] text-[var(--accent-primary-vivid)] border-[var(--accent-primary)]/35',
+    'bg-[var(--accent-primary-soft)] text-[var(--accent-primary-text)] border-[var(--accent-primary-border)]',
   success:
-    'bg-[var(--status-success-soft)] text-[var(--status-success)] border-[var(--status-success)]/30',
+    'bg-[var(--status-success-soft)] text-[var(--status-success-text)] border-[var(--status-success-border)]',
   warning:
-    'bg-[var(--status-warning-soft)] text-[var(--status-warning)] border-[var(--status-warning)]/30',
+    'bg-[var(--status-warning-soft)] text-[var(--status-warning-text)] border-[var(--status-warning-border)]',
   danger:
-    'bg-[var(--status-danger-soft)] text-[var(--status-danger)] border-[var(--status-danger)]/30'
+    'bg-[var(--status-danger-soft)] text-[var(--status-danger-text)] border-[var(--status-danger-border)]'
 };
 
 export const Badge: React.FC<BadgeProps> = ({
@@ -34,11 +34,12 @@ export const Badge: React.FC<BadgeProps> = ({
 }) => {
   return (
     <span
-      className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border tabular-nums ${TONE_CLASSES[tone]} ${className}`}
+      className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-[13px] leading-snug font-semibold border tabular-nums ${TONE_CLASSES[tone]} ${className}`}
     >
       {dot && (
         <span
-          className={`w-1.5 h-1.5 rounded-full bg-current shrink-0 ${pulse ? 'animate-pulse' : ''}`}
+          aria-hidden="true"
+          className={`w-2 h-2 rounded-full bg-current shrink-0 ${pulse ? 'animate-pulse' : ''}`}
         />
       )}
       {children}

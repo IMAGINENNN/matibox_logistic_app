@@ -10,34 +10,26 @@ interface MatiboxLogoProps {
 export const MatiboxLogo: React.FC<MatiboxLogoProps> = ({
   size = 'md',
   subtitle,
-  badge,
-  darkText = false
+  badge
 }) => {
   const dimensions = {
-    sm: { circle: 34, wordmark: 'text-base sm:text-lg', sub: 'text-[11px]' },
-    md: { circle: 40, wordmark: 'text-lg sm:text-xl', sub: 'text-xs' },
-    lg: { circle: 48, wordmark: 'text-xl sm:text-2xl', sub: 'text-xs' }
+    sm: { circle: 34, wordmark: 'text-base sm:text-lg', sub: 'text-xs' },
+    md: { circle: 38, wordmark: 'text-lg sm:text-xl', sub: 'text-xs' },
+    lg: { circle: 44, wordmark: 'text-xl sm:text-2xl', sub: 'text-sm' }
   }[size];
 
   return (
-    <div className="inline-flex items-center gap-3 select-none min-w-0">
-      {/* Authentic MATiBOX Circular Emblem */}
+    <div className="inline-flex items-center gap-2.5 select-none min-w-0">
+      {/* MATiBOX Circular Brand Emblem */}
       <div
-        className="relative shrink-0 rounded-full flex items-center justify-center shadow-md"
+        className="relative shrink-0 rounded-full flex items-center justify-center"
         style={{
           width: dimensions.circle,
           height: dimensions.circle,
-          background: 'linear-gradient(145deg, #F58612 0%, #E97905 65%, #C45D00 100%)',
-          boxShadow:
-            '0 4px 12px -2px rgba(233, 121, 5, 0.42), inset 0 1px 1px rgba(255, 255, 255, 0.5)'
+          backgroundColor: 'var(--brand-orange)',
+          boxShadow: 'inset 0 0 0 2px rgba(255, 255, 255, 0.85), 0 1px 3px rgba(15, 23, 42, 0.2)'
         }}
       >
-        <div
-          className="absolute inset-[2.5px] rounded-full pointer-events-none"
-          style={{
-            border: '1.75px solid rgba(255, 255, 255, 0.9)'
-          }}
-        />
         <svg
           viewBox="0 0 48 48"
           className="w-full h-full p-[6px]"
@@ -46,11 +38,9 @@ export const MatiboxLogo: React.FC<MatiboxLogoProps> = ({
           aria-hidden="true"
         >
           <text
-            x="8"
+            x="7"
             y="29"
             fill="#FFFFFF"
-            stroke="#3E2000"
-            strokeWidth="0.7"
             style={{
               fontFamily: 'var(--font-brand)',
               fontWeight: 800,
@@ -64,8 +54,6 @@ export const MatiboxLogo: React.FC<MatiboxLogoProps> = ({
             x="25"
             y="34"
             fill="#FFFFFF"
-            stroke="#3E2000"
-            strokeWidth="0.7"
             style={{
               fontFamily: 'var(--font-brand)',
               fontWeight: 800,
@@ -81,23 +69,23 @@ export const MatiboxLogo: React.FC<MatiboxLogoProps> = ({
       <div className="min-w-0">
         <div className="flex items-center gap-2">
           <span
-            className={`font-extrabold tracking-tight leading-none ${dimensions.wordmark}`}
+            className={`font-extrabold tracking-tight leading-none whitespace-nowrap ${dimensions.wordmark}`}
             style={{
               fontFamily: 'var(--font-brand)',
-              color: darkText ? '#FF3B30' : '#DC2626'
+              color: 'var(--text-heading)'
             }}
           >
-            MAT<span className="lowercase">i</span>BOX
+            MAT<span style={{ color: 'var(--brand-orange)' }} className="lowercase">i</span>BOX
           </span>
           {badge && (
-            <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-[var(--accent-primary-soft)] text-[var(--accent-primary-vivid)] border border-[var(--accent-primary)]/25 shrink-0">
+            <span className="text-xs font-semibold px-2 py-0.5 rounded-md bg-[var(--surface-subtle)] text-[var(--text-body-color)] border border-[var(--border-subtle)] shrink-0">
               {badge}
             </span>
           )}
         </div>
         {subtitle && (
           <p
-            className={`${dimensions.sub} font-medium mt-0.5 truncate`}
+            className={`${dimensions.sub} font-medium mt-0.5 leading-snug truncate`}
             style={{ color: 'var(--text-muted)' }}
           >
             {subtitle}

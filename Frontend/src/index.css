@@ -4,111 +4,144 @@
 
 :root {
   /* ==========================================================================
-     MATiBOX Design System Tokens — Daylight Studio Theme
-     Apple Visual Craft • Uber Functional Clarity • Modern SaaS Structure
+     MATiBOX Design System — Restrained Light Theme (WCAG AA Verified)
+     Base / Nuance / Accent discipline · Crisp operational clarity
      ========================================================================== */
 
-  /* Typography */
-  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-  --font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  /* Font Families */
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   --font-brand: "Montserrat", var(--font-display);
 
-  /* Fluid Type Scale */
-  --text-display: clamp(1.25rem, 1.1rem + 0.65vw, 1.5625rem);
-  --text-title: clamp(0.95rem, 0.9rem + 0.28vw, 1.125rem);
-  --text-body: clamp(0.8125rem, 0.79rem + 0.12vw, 0.875rem);
+  /* Typography Scale (separate from color tokens — resolves --text-body collision) */
+  --font-size-display: clamp(1.375rem, 1.25rem + 0.5vw, 1.625rem);
+  --font-size-title: clamp(1.0625rem, 1rem + 0.25vw, 1.1875rem);
+  --font-size-body: 1rem;       /* 16px comfortable operational body */
+  --font-size-sm: 0.875rem;     /* 14px dense tables, controls, metadata */
+  --font-size-xs: 0.8125rem;    /* 13px compact badges & supporting labels */
 
-  /* Daylight Palette */
-  --bg-canvas: #F5F4F0;
+  /* Radii & Spacing Rhythm */
+  --radius-sm: 0.5rem;
+  --radius-md: 0.75rem;
+  --radius-lg: 1rem;
+  --radius-xl: 1.25rem;
+
+  /* Neutral Foundation (Base & Nuance) */
+  --bg-canvas: #F4F5F7;
   --surface-base: #FFFFFF;
-  --surface-elevated: #FAF9F6;
-  --surface-subtle: #F1EFEA;
-  --surface-hover: #EAE7E0;
-  --surface-glass: rgba(255, 255, 255, 0.78);
-  --surface-glass-strong: rgba(255, 255, 255, 0.9);
+  --surface-elevated: #F8FAFC;
+  --surface-subtle: #EFF2F6;
+  --surface-hover: #E5EAF1;
+  --surface-header: rgba(255, 255, 255, 0.96);
 
-  /* Borders & Hairlines */
-  --border-subtle: rgba(17, 24, 39, 0.08);
-  --border-strong: rgba(17, 24, 39, 0.16);
-  --border-glass: rgba(255, 255, 255, 0.85);
+  /* Borders & Control Boundaries (>= 3:1 contrast for --border-strong) */
+  --border-subtle: #E2E7EE;
+  --border-strong: #8590A2;
 
-  /* Text Hierarchy (WCAG AA compliant) */
+  /* Text Hierarchy (all >= 4.5:1 on base, elevated, and subtle surfaces) */
   --text-heading: #111827;
-  --text-body-color: #374151;
-  --text-muted: #6B7280;
+  --text-body-color: #2D3748;
+  --text-muted: #525E71;
 
-  /* Brand & Action Accents */
-  --accent-primary: #C45D00; /* Accessible MATiBOX Orange on white/light */
-  --accent-primary-vivid: #E97905;
-  --accent-primary-hover: #A84F00;
-  --accent-primary-soft: rgba(233, 121, 5, 0.12);
-  --accent-secondary: #18181B;
-  --accent-secondary-hover: #27272A;
+  /* Consistent MATiBOX Brand Emblem Accent */
+  --brand-orange: #E97905;
+  --brand-orange-deep: #C2410C;
 
-  /* Semantic Tokens */
-  --status-success: #059669;
-  --status-success-soft: rgba(16, 185, 129, 0.12);
-  --status-warning: #D97706;
-  --status-warning-soft: rgba(245, 158, 11, 0.14);
-  --status-danger: #DC2626;
-  --status-danger-soft: rgba(239, 68, 68, 0.12);
+  /* Primary Action Color (Consistent across Light & Dark — separated from Warning/Error) */
+  --accent-primary: #1D4ED8;
+  --accent-primary-hover: #1E40AF;
+  --accent-primary-text: #1D4ED8;
+  --accent-primary-soft: #EFF6FF;
+  --accent-primary-border: #93C5FD;
+  --accent-ring: rgba(29, 78, 216, 0.28);
 
-  /* Shadows */
-  --shadow-surface: 0 1px 2px rgba(17, 24, 39, 0.04), 0 8px 24px -6px rgba(17, 24, 39, 0.06);
-  --shadow-glass: 0 12px 36px -8px rgba(17, 24, 39, 0.12), 0 2px 8px -2px rgba(17, 24, 39, 0.05), inset 0 1px 0 rgba(255, 255, 255, 0.9);
-  --shadow-elevated: 0 24px 48px -12px rgba(17, 24, 39, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  /* Semantic Status Colors (Distinct from Primary & Driver Identity Colors) */
+  --status-success: #047857;
+  --status-success-hover: #065F46;
+  --status-success-text: #065F46;
+  --status-success-soft: #ECFDF5;
+  --status-success-border: #6EE7B7;
 
-  /* Motion */
-  --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+  --status-warning: #B45309;
+  --status-warning-text: #92400E;
+  --status-warning-soft: #FFFBEB;
+  --status-warning-border: #F59E0B;
 
-  /* Backward-compatible aliases */
-  --text-body: var(--text-body-color);
+  --status-danger: #B91C1C;
+  --status-danger-hover: #991B1B;
+  --status-danger-text: #991B1B;
+  --status-danger-soft: #FEF2F2;
+  --status-danger-border: #F87171;
+
+  /* Restrained Elevation Shadows */
+  --shadow-surface: 0 1px 2px rgba(15, 23, 42, 0.05), 0 4px 12px -4px rgba(15, 23, 42, 0.05);
+  --shadow-header: 0 1px 3px rgba(15, 23, 42, 0.08), 0 6px 16px -6px rgba(15, 23, 42, 0.06);
+  --shadow-elevated: 0 20px 44px -12px rgba(15, 23, 42, 0.22), 0 2px 6px rgba(15, 23, 42, 0.06);
+
+  /* Subtle Motion */
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+
+  color-scheme: light;
 }
 
 .theme-dark {
   /* ==========================================================================
-     MATiBOX Dark Theme — Uber Midnight Black & Electric Blue + Apple Glass
+     MATiBOX Design System — Restrained Dark Theme (WCAG AA Verified)
      ========================================================================== */
-  --bg-canvas: #05070B;
-  --surface-base: #0C1018;
-  --surface-elevated: #121824;
-  --surface-subtle: #161E2C;
-  --surface-hover: #1D2739;
-  --surface-glass: rgba(12, 16, 24, 0.78);
-  --surface-glass-strong: rgba(10, 14, 21, 0.9);
+  --bg-canvas: #0B0F17;
+  --surface-base: #121824;
+  --surface-elevated: #182132;
+  --surface-subtle: #1F2A3F;
+  --surface-hover: #27344E;
+  --surface-header: rgba(18, 24, 36, 0.96);
 
-  --border-subtle: rgba(255, 255, 255, 0.08);
-  --border-strong: rgba(255, 255, 255, 0.16);
-  --border-glass: rgba(255, 255, 255, 0.13);
+  /* Borders & Control Boundaries (>= 3:1 contrast for --border-strong) */
+  --border-subtle: #263248;
+  --border-strong: #607290;
 
+  /* Text Hierarchy (all >= 5.5:1 on base, elevated, and subtle surfaces) */
   --text-heading: #F8FAFC;
-  --text-body-color: #CBD5E1;
-  --text-muted: #8B9BB0;
+  --text-body-color: #D5DFEE;
+  --text-muted: #9BA9C0;
 
-  --accent-primary: #276EF1;
-  --accent-primary-vivid: #3B82F6;
-  --accent-primary-hover: #1D5BD6;
-  --accent-primary-soft: rgba(39, 110, 241, 0.16);
-  --accent-secondary: #1F2937;
-  --accent-secondary-hover: #374151;
+  /* Primary Action Color (Consistent operational cobalt across themes) */
+  --accent-primary: #2563EB;
+  --accent-primary-hover: #1D4ED8;
+  --accent-primary-text: #7BB3FF;
+  --accent-primary-soft: #172544;
+  --accent-primary-border: #3B6FD4;
+  --accent-ring: rgba(96, 165, 250, 0.38);
 
-  --status-success: #10B981;
-  --status-success-soft: rgba(16, 185, 129, 0.16);
-  --status-warning: #F59E0B;
-  --status-warning-soft: rgba(245, 158, 11, 0.16);
-  --status-danger: #EF4444;
-  --status-danger-soft: rgba(239, 68, 68, 0.16);
+  /* Semantic Status Colors (Opaque pre-mixed dark surfaces for guaranteed AA contrast) */
+  --status-success: #047857;
+  --status-success-hover: #065F46;
+  --status-success-text: #6EE7B7;
+  --status-success-soft: #0E2A22;
+  --status-success-border: #1E6B53;
 
-  --shadow-surface: 0 1px 2px rgba(0, 0, 0, 0.4), 0 10px 28px -8px rgba(0, 0, 0, 0.55);
-  --shadow-glass: 0 16px 40px -10px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(255, 255, 255, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.1);
-  --shadow-elevated: 0 28px 60px -12px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(255, 255, 255, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  --status-warning: #B45309;
+  --status-warning-text: #FCD34D;
+  --status-warning-soft: #2B200D;
+  --status-warning-border: #8A5C14;
 
-  --text-body: var(--text-body-color);
+  --status-danger: #B91C1C;
+  --status-danger-hover: #991B1B;
+  --status-danger-text: #FCA5A5;
+  --status-danger-soft: #311419;
+  --status-danger-border: #8F2D37;
+
+  --shadow-surface: 0 1px 2px rgba(0, 0, 0, 0.35), 0 6px 18px -6px rgba(0, 0, 0, 0.45);
+  --shadow-header: 0 2px 10px rgba(0, 0, 0, 0.45);
+  --shadow-elevated: 0 24px 52px -12px rgba(0, 0, 0, 0.78);
+
+  color-scheme: dark;
 }
 
 html,
 body {
   font-family: var(--font-sans);
+  font-size: var(--font-size-body);
+  line-height: 1.5;
   background-color: var(--bg-canvas);
   color: var(--text-heading);
   overflow-x: clip;
@@ -120,147 +153,126 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-/* Spatial App Canvas — Restrained Ambient Depth */
+/* Clean Neutral App Canvas — zero decorative gradients or distracting blobs */
+.app-canvas,
 .liquid-canvas {
   position: relative;
   min-height: 100dvh;
   background-color: var(--bg-canvas);
-  background-image:
-    radial-gradient(60% 45% at 10% 0%, rgba(233, 121, 5, 0.1) 0%, transparent 70%),
-    radial-gradient(50% 40% at 92% 8%, rgba(252, 185, 0, 0.08) 0%, transparent 70%);
-  transition: background-color 0.25s ease, color 0.25s ease;
-}
-
-.theme-dark.liquid-canvas {
-  background-color: var(--bg-canvas);
-  background-image:
-    radial-gradient(65% 48% at 15% 0%, rgba(39, 110, 241, 0.16) 0%, transparent 72%),
-    radial-gradient(45% 40% at 90% 6%, rgba(14, 165, 233, 0.09) 0%, transparent 70%);
+  color: var(--text-heading);
+  transition: background-color 0.2s var(--ease-standard), color 0.2s var(--ease-standard);
 }
 
 /* ============================================================================
-   Surface Materials (Restrained Apple Liquid Glass + Crisp SaaS Surfaces)
+   Structural Surface Classes
    ============================================================================ */
-
-/* Selective Apple Liquid Glass — For floating bars, overlays, modals, HUDs */
-.glass-floating {
-  background: var(--surface-glass);
-  backdrop-filter: blur(20px) saturate(165%);
-  -webkit-backdrop-filter: blur(20px) saturate(165%);
-  border: 1px solid var(--border-glass);
-  box-shadow: var(--shadow-glass);
+.surface-header {
+  background-color: var(--surface-header);
+  border-bottom: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-header);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
 }
 
-.glass-floating-strong {
-  background: var(--surface-glass-strong);
-  backdrop-filter: blur(24px) saturate(180%);
-  -webkit-backdrop-filter: blur(24px) saturate(180%);
-  border: 1px solid var(--border-glass);
-  box-shadow: var(--shadow-elevated);
-}
-
-/* Clean SaaS Structural Surface — High readability, zero scroll blur overhead */
 .surface-card {
-  background: var(--surface-base);
+  background-color: var(--surface-base);
   border: 1px solid var(--border-subtle);
   box-shadow: var(--shadow-surface);
 }
 
 .surface-elevated {
-  background: var(--surface-elevated);
+  background-color: var(--surface-elevated);
   border: 1px solid var(--border-subtle);
 }
 
 .surface-subtle {
-  background: var(--surface-subtle);
+  background-color: var(--surface-subtle);
   border: 1px solid var(--border-subtle);
 }
 
-/* Backward compatibility helpers where needed */
-.liquid-glass {
-  background: var(--surface-base);
-  border: 1px solid var(--border-subtle);
-  box-shadow: var(--shadow-surface);
-}
-
-.liquid-glass-strong {
-  background: var(--surface-glass-strong);
-  backdrop-filter: blur(24px) saturate(180%);
-  -webkit-backdrop-filter: blur(24px) saturate(180%);
-  border: 1px solid var(--border-glass);
+.surface-modal {
+  background-color: var(--surface-base);
+  border: 1px solid var(--border-strong);
   box-shadow: var(--shadow-elevated);
 }
 
-.liquid-glass-subtle {
-  background: var(--surface-elevated);
-  border: 1px solid var(--border-subtle);
+/* Floating controls inside maps / toasts */
+.surface-floating {
+  background-color: var(--surface-base);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-header);
 }
 
 /* ============================================================================
-   Uber-Inspired Confident Interactive Controls
+   Interactive Controls
    ============================================================================ */
-
 .btn-primary {
   background-color: var(--accent-primary);
   color: #FFFFFF;
   border: 1px solid transparent;
-  box-shadow: 0 2px 8px -2px rgba(39, 110, 241, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.18);
-  transition: background-color 0.16s var(--ease-spring), transform 0.14s var(--ease-spring), box-shadow 0.16s ease;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.16);
+  transition: background-color 0.15s var(--ease-standard), box-shadow 0.15s var(--ease-standard);
 }
 
 .btn-primary:hover:not(:disabled) {
   background-color: var(--accent-primary-hover);
 }
 
-.btn-primary:active:not(:disabled) {
-  transform: scale(0.98);
-}
-
 .btn-secondary {
-  background-color: var(--surface-elevated);
+  background-color: var(--surface-base);
   color: var(--text-heading);
   border: 1px solid var(--border-strong);
-  transition: background-color 0.16s var(--ease-spring), border-color 0.16s ease, transform 0.14s var(--ease-spring);
+  transition: background-color 0.15s var(--ease-standard), border-color 0.15s var(--ease-standard);
 }
 
 .btn-secondary:hover:not(:disabled) {
   background-color: var(--surface-hover);
 }
 
-.btn-secondary:active:not(:disabled) {
-  transform: scale(0.98);
-}
-
 /* Input Base */
 .input-field {
-  background-color: var(--surface-elevated);
+  background-color: var(--surface-base);
   color: var(--text-heading);
   border: 1px solid var(--border-strong);
-  transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+  transition: border-color 0.15s var(--ease-standard), box-shadow 0.15s var(--ease-standard);
 }
 
 .input-field::placeholder {
   color: var(--text-muted);
+  opacity: 1;
+}
+
+.input-field:hover:not(:disabled):not(:focus) {
+  border-color: var(--text-muted);
 }
 
 .input-field:focus {
   outline: none;
   border-color: var(--accent-primary);
-  box-shadow: 0 0 0 3px var(--accent-primary-soft);
+  box-shadow: 0 0 0 3px var(--accent-ring);
 }
 
-/* Native Select Dark/Light Option Readability */
+.input-field[aria-invalid="true"] {
+  border-color: var(--status-danger);
+}
+
+.input-field[aria-invalid="true"]:focus {
+  box-shadow: 0 0 0 3px rgba(185, 28, 28, 0.25);
+}
+
 select.input-field option,
 select option {
   background-color: var(--surface-base);
   color: var(--text-heading);
 }
 
-/* Global Accessible Focus Ring */
+/* Consistent Accessible Focus Ring */
 button:focus-visible,
 a:focus-visible,
 input:focus-visible,
-select:focus-visible {
+select:focus-visible,
+textarea:focus-visible,
+[tabindex]:focus-visible {
   outline: 2px solid var(--accent-primary);
   outline-offset: 2px;
 }
@@ -269,12 +281,11 @@ select:focus-visible {
    Drag & Drop Interaction States
    ============================================================================ */
 .draggable-item {
-  transition: transform 0.18s var(--ease-spring), box-shadow 0.18s ease, border-color 0.18s ease, opacity 0.18s ease;
+  transition: box-shadow 0.15s var(--ease-standard), border-color 0.15s var(--ease-standard), opacity 0.15s var(--ease-standard);
 }
 
 .draggable-item.is-dragging {
   opacity: 0.55;
-  transform: scale(0.99);
   box-shadow: var(--shadow-elevated);
   z-index: 40;
 }
@@ -286,12 +297,12 @@ select:focus-visible {
 }
 
 /* ============================================================================
-   Microinteractions & Spring Entrance Animations
+   Subtle Functional Animations
    ============================================================================ */
-@keyframes fadeSlideUp {
+@keyframes fadeIn {
   from {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translateY(4px);
   }
   to {
     opacity: 1;
@@ -302,7 +313,7 @@ select:focus-visible {
 @keyframes modalEnter {
   from {
     opacity: 0;
-    transform: scale(0.97) translateY(8px);
+    transform: scale(0.98) translateY(6px);
   }
   to {
     opacity: 1;
@@ -310,63 +321,52 @@ select:focus-visible {
   }
 }
 
-@keyframes toastSlideIn {
-  from {
-    opacity: 0;
-    transform: translateY(12px) scale(0.96);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
-
 @keyframes driverPulse {
   0% {
     transform: scale(1);
-    opacity: 0.7;
+    opacity: 0.65;
   }
   70% {
-    transform: scale(2.1);
+    transform: scale(2);
     opacity: 0;
   }
   100% {
-    transform: scale(2.1);
+    transform: scale(2);
     opacity: 0;
   }
 }
 
 .animate-enter {
-  animation: fadeSlideUp 0.24s var(--ease-spring) both;
+  animation: fadeIn 0.18s var(--ease-standard) both;
 }
 
 .animate-modal {
-  animation: modalEnter 0.22s var(--ease-spring) both;
+  animation: modalEnter 0.18s var(--ease-standard) both;
 }
 
 .animate-toast {
-  animation: toastSlideIn 0.24s var(--ease-spring) both;
+  animation: fadeIn 0.18s var(--ease-standard) both;
 }
 
 .driver-gps-pulse {
-  animation: driverPulse 2s infinite var(--ease-spring);
+  animation: driverPulse 2.2s infinite var(--ease-standard);
 }
 
 /* ============================================================================
-   Leaflet Map Customization & Clean Popups
+   Leaflet Map Customization & Readable Popups
    ============================================================================ */
 .leaflet-container {
   font-family: var(--font-sans);
   z-index: 10;
-  border-radius: 0.875rem;
+  border-radius: var(--radius-md);
 }
 
 .map-tiles-dark .leaflet-container {
-  background: #0b0f17;
+  background: #0d131f;
 }
 
 .map-tiles-dark .leaflet-tile-pane {
-  filter: invert(100%) hue-rotate(180deg) brightness(92%) contrast(92%) saturate(75%);
+  filter: invert(100%) hue-rotate(180deg) brightness(90%) contrast(94%) saturate(72%);
 }
 
 .custom-pin-icon {
@@ -375,20 +375,18 @@ select:focus-visible {
 }
 
 .leaflet-popup-content-wrapper {
-  background: rgba(255, 255, 255, 0.94) !important;
-  backdrop-filter: blur(16px) saturate(180%) !important;
-  -webkit-backdrop-filter: blur(16px) saturate(180%) !important;
-  border: 1px solid rgba(17, 24, 39, 0.12) !important;
-  border-radius: 16px !important;
-  box-shadow: 0 20px 44px -10px rgba(0, 0, 0, 0.28) !important;
+  background: #FFFFFF !important;
+  border: 1px solid #CBD5E1 !important;
+  border-radius: 12px !important;
+  box-shadow: 0 14px 32px -8px rgba(15, 23, 42, 0.25) !important;
   color: #111827 !important;
 }
 
 .leaflet-popup-tip {
-  background: rgba(255, 255, 255, 0.94) !important;
+  background: #FFFFFF !important;
 }
 
-/* Safe area helper for iOS/Android mobile web & PWA */
+/* Safe area helper for mobile browsers & PWA */
 .pb-safe {
   padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
 }
@@ -416,8 +414,8 @@ select:focus-visible {
 
 /* Subtle Custom Scrollbars */
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 7px;
+  height: 7px;
 }
 
 ::-webkit-scrollbar-track {
@@ -425,10 +423,10 @@ select:focus-visible {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.35);
+  background: rgba(100, 116, 139, 0.35);
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: var(--accent-primary);
+  background: var(--text-muted);
 }

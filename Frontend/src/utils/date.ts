@@ -19,6 +19,41 @@ export function getTodayInOslo(): string {
   }
 }
 
+/**
+ * Formats an ISO YYYY-MM-DD date into an unambiguous human-readable label
+ * e.g. "Sun, 6 Dec 2026" so operators never confuse MM/DD vs DD/MM.
+ */
+export function formatDisplayDate(isoDate: string): string {
+  if (!isoDate || !/^\d{4}-\d{2}-\d{2}$/.test(isoDate)) return isoDate;
+  const [y, m, d] = isoDate.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d, 12, 0, 0));
+  if (Number.isNaN(dt.getTime())) return isoDate;
+  try {
+    return new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'UTC',
+      weekday: 'short',
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric'
+    }).format(dt);
+  } catch {
+    return isoDate;
+  }
+}
+
+/**
+ * Shifts an ISO YYYY-MM-DD date by deltaDays (-1 for previous day, +1 for next day).
+ */
+export function shiftIsoDate(isoDate: string, deltaDays: number): string {
+  if (!isoDate || !/^\d{4}-\d{2}-\d{2}$/.test(isoDate)) return getTodayInOslo();
+  const [y, m, d] = isoDate.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d + deltaDays, 12, 0, 0));
+  const yy = dt.getUTCFullYear();
+  const mm = String(dt.getUTCMonth() + 1).padStart(2, '0');
+  const dd = String(dt.getUTCDate()).padStart(2, '0');
+  return `${yy}-${mm}-${dd}`;
+}
+
 export function buildMapsHref(kg: {
   googleMapsUrl?: string | null;
   latitude?: number | null;

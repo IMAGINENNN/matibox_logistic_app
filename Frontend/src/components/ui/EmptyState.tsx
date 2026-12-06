@@ -14,17 +14,19 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
   action
 }) => {
   return (
-    <div className="px-6 py-10 text-center flex flex-col items-center justify-center gap-2.5">
-      <div className="w-11 h-11 rounded-2xl surface-subtle flex items-center justify-center text-[var(--accent-primary-vivid)]">
+    <div className="px-6 py-10 text-center flex flex-col items-center justify-center gap-3">
+      <div className="w-12 h-12 rounded-xl surface-subtle flex items-center justify-center text-[var(--accent-primary-text)]">
         {icon}
       </div>
-      <h3 className="text-sm font-bold" style={{ color: 'var(--text-heading)' }}>
-        {title}
-      </h3>
-      <p className="text-xs max-w-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>
-        {description}
-      </p>
-      {action && <div className="pt-1.5">{action}</div>}
+      <div className="space-y-1 max-w-md">
+        <h3 className="text-base font-bold leading-snug" style={{ color: 'var(--text-heading)' }}>
+          {title}
+        </h3>
+        <p className="text-sm leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+          {description}
+        </p>
+      </div>
+      {action && <div className="pt-1">{action}</div>}
     </div>
   );
 };

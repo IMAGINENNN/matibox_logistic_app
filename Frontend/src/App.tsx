@@ -1,4 +1,5 @@
 import React from 'react';
+import { Loader2 } from 'lucide-react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { LoginPage } from './pages/LoginPage';
@@ -12,10 +13,15 @@ const AppRouter: React.FC = () => {
   if (loading) {
     return (
       <div className="min-h-screen flex items-center justify-center p-4">
-        <div className="liquid-glass-strong rounded-3xl px-8 py-6 flex flex-col items-center gap-3">
+        <div className="surface-card rounded-2xl px-8 py-6 flex flex-col items-center gap-4">
           <MatiboxLogo size="lg" subtitle="Warm Meal Logistics & Dispatch" />
-          <div className="text-xs font-bold tracking-wider uppercase text-[#276EF1] animate-pulse mt-1">
-            Loading Spatial Workspace...
+          <div
+            role="status"
+            className="inline-flex items-center gap-2 text-sm font-semibold"
+            style={{ color: 'var(--text-muted)' }}
+          >
+            <Loader2 className="w-4 h-4 animate-spin text-[var(--accent-primary-text)]" />
+            <span>Loading MATiBOX workspace...</span>
           </div>
         </div>
       </div>

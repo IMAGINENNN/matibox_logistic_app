@@ -19,8 +19,7 @@ export const GlassPanel: React.FC<GlassPanelProps> = ({
   children,
   className = '',
   bodyClassName = '',
-  allowExpand = false,
-  variant = 'surface'
+  allowExpand = false
 }) => {
   const [expanded, setExpanded] = useState(false);
   const hasHeader = Boolean(title || subtitle || headerRight || allowExpand);
@@ -34,29 +33,26 @@ export const GlassPanel: React.FC<GlassPanelProps> = ({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [expanded]);
 
-  const surfaceClass =
-    expanded || variant === 'glass' ? 'glass-floating-strong' : 'surface-card';
-
   return (
     <section
-      className={`${surfaceClass} rounded-2xl overflow-hidden transition-shadow ${
-        expanded ? 'fixed inset-3 sm:inset-5 z-50 flex flex-col animate-modal' : ''
+      className={`${expanded ? 'surface-modal' : 'surface-card'} rounded-2xl overflow-hidden ${
+        expanded ? 'fixed inset-3 sm:inset-5 z-[1100] flex flex-col animate-modal' : ''
       } ${className}`}
     >
       {hasHeader && (
-        <div className="px-4 sm:px-5 py-3.5 border-b border-[var(--border-subtle)] flex flex-wrap items-center justify-between gap-2.5">
+        <div className="px-4 sm:px-5 py-3.5 border-b border-[var(--border-subtle)] flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0 flex-1">
             {title && (
               <h2
-                className="font-bold tracking-[-0.015em] flex flex-wrap items-center gap-2 min-w-0"
-                style={{ fontSize: 'var(--text-title)', color: 'var(--text-heading)' }}
+                className="font-bold tracking-[-0.01em] flex flex-wrap items-center gap-2 min-w-0 leading-snug"
+                style={{ fontSize: 'var(--font-size-title)', color: 'var(--text-heading)' }}
               >
                 {title}
               </h2>
             )}
             {subtitle && (
               <p
-                className="text-xs mt-0.5 leading-snug break-words"
+                className="text-sm mt-0.5 leading-snug break-words"
                 style={{ color: 'var(--text-muted)' }}
               >
                 {subtitle}
@@ -72,9 +68,9 @@ export const GlassPanel: React.FC<GlassPanelProps> = ({
                   type="button"
                   onClick={() => setExpanded((prev) => !prev)}
                   aria-label={expanded ? 'Exit fullscreen' : 'Expand panel'}
-                  title={expanded ? 'Exit Fullscreen (Esc)' : 'Expand Panel'}
-                  className="p-2 rounded-xl hover:bg-[var(--surface-hover)] transition cursor-pointer"
-                  style={{ color: 'var(--text-muted)' }}
+                  title={expanded ? 'Exit fullscreen (Esc)' : 'Expand panel'}
+                  className="min-h-[36px] min-w-[36px] inline-flex items-center justify-center rounded-lg border border-[var(--border-subtle)] hover:bg-[var(--surface-hover)] transition cursor-pointer"
+                  style={{ color: 'var(--text-body-color)' }}
                 >
                   {expanded ? (
                     <Minimize2 className="w-4 h-4" />
