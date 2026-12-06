@@ -1,46 +1,51 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { api } from '../api/client';
+import { ApiError, api } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useGlassTheme } from '../context/ThemeContext';
 import { useLogisticsHub } from '../hooks/useLogisticsHub';
+import { getTodayInOslo } from '../utils/date';
 import {
   Car,
   DeliveryAssignment,
+  DeliveryRoute,
   Dispatcher,
   Driver,
   Kindergarten,
+  PdfImportCommitResponse,
+  RouteAssignmentConflict,
+  RouteMoveConflict,
   SaveCarPayload,
   SaveKindergartenPayload
 } from '../types';
 import { AdminHeader } from '../components/admin/AdminHeader';
 import { KpiStrip } from '../components/admin/KpiStrip';
 import { DispatchWorkspace } from '../components/admin/DispatchWorkspace';
+import { RoutesView } from '../components/admin/RoutesView';
 import { KindergartensView } from '../components/admin/KindergartensView';
 import { DriversView, DRIVER_COLOR_SWATCHES } from '../components/admin/DriversView';
 import { CarsView } from '../components/admin/CarsView';
 import { DispatchersView } from '../components/admin/DispatchersView';
 import { AdminModals } from '../components/admin/AdminModals';
+import { PdfImportModal } from '../components/admin/PdfImportModal';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { Toast } from '../components/ui/Toast';
 import { Button } from '../components/ui/Button';
 import {
   Building2,
   Car as CarIcon,
-  Columns3,
-  LayoutGrid,
+  FileUp,
   MapPin,
   Plus,
+  Route as RouteIcon,
   ShieldCheck,
   Users,
-  Wand2,
   X
 } from 'lucide-react';
 
-type AdminTab = 'dispatch' | 'kindergartens' | 'drivers' | 'cars' | 'dispatchers';
-type DispatchLayoutMode = 'split' | 'kanban';
+type AdminTab = 'dispatch' | 'routes' | 'kindergartens' | 'drivers' | 'cars' | 'dispatchers';
 
 interface PendingDeleteState {
-  type: 'kg' | 'driver' | 'car' | 'dispatcher';
+  type: 'kg' | 'route' | 'driver' | 'car' | 'dispatcher';
   id: string | number;
   title: string;
   message: string;
@@ -51,27 +56,26 @@ export const AdminDashboard: React.FC = () => {
   const { theme, toggleTheme } = useGlassTheme();
   const isMasterAdmin = user?.role === 'Admin';
 
-  const [activeTab, setActiveTab] = useState<AdminTab>('dispatch');
-  const [dispatchMode, setDispatchMode] = useState<DispatchLayoutMode>('split');
-  const [swapSplitPanels, setSwapSplitPanels] = useState<boolean>(false);
+  const todayInOslo = useMemo(() => getTodayInOslo(), []);
 
-  const [selectedDate, setSelectedDate] = useState<string>(() => {
-    const now = new Date();
-    return now.toISOString().split('T')[0];
-  });
+  const [activeTab, setActiveTab] = useState<AdminTab>('dispatch');
+  const [swapSplitPanels, setSwapSplitPanels] = useState<boolean>(false);
+  const [selectedDate, setSelectedDate] = useState<string>(todayInOslo);
 
   const [assignments, setAssignments] = useState<DeliveryAssignment[]>([]);
+  const [routes, setRoutes] = useState<DeliveryRoute[]>([]);
   const [kindergartens, setKindergartens] = useState<Kindergarten[]>([]);
   const [drivers, setDrivers] = useState<Driver[]>([]);
   const [cars, setCars] = useState<Car[]>([]);
   const [dispatchers, setDispatchers] = useState<Dispatcher[]>([]);
-  const [driverFilter, setDriverFilter] = useState<string>('ALL');
+  const [activeFilter, setActiveFilter] = useState<string>('ALL');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [loading, setLoading] = useState<boolean>(true);
   const [actionError, setActionError] = useState<string | null>(null);
   const [statusToast, setStatusToast] = useState<string | null>(null);
 
-  // Confirm Dialog States
+  // Modals & Confirm Dialog States
+  const [pdfImportOpen, setPdfImportOpen] = useState<boolean>(false);
   const [refreshConfirmOpen, setRefreshConfirmOpen] = useState<boolean>(false);
   const [refreshingData, setRefreshingData] = useState<boolean>(false);
   const [pendingDelete, setPendingDelete] = useState<PendingDeleteState | null>(null);
@@ -84,10 +88,10 @@ export const AdminDashboard: React.FC = () => {
     name: '',
     address: '',
     contact: '',
-    time: '08:30',
-    total: 40,
-    latitude: 59.953677,
-    longitude: 10.760444,
+    time: '09:00',
+    total: 0,
+    latitude: null,
+    longitude: null,
     googleMapsUrl: ''
   });
 
@@ -124,19 +128,21 @@ export const AdminDashboard: React.FC = () => {
 
   const showToast = (msg: string) => {
     setStatusToast(msg);
-    setTimeout(() => setStatusToast((cur) => (cur === msg ? null : cur)), 3500);
+    setTimeout(() => setStatusToast((cur) => (cur === msg ? null : cur)), 3800);
   };
 
   const fetchAllData = useCallback(async () => {
     try {
-      const [delivData, kgData, drvData, carData, dispData] = await Promise.all([
+      const [delivData, routeData, kgData, drvData, carData, dispData] = await Promise.all([
         api.deliveries.getByDate(selectedDate),
+        api.routes.getAll(selectedDate),
         api.kindergartens.getAll(),
         api.drivers.getAll(),
         api.cars.getAll(),
         api.dispatchers.getAll().catch(() => [] as Dispatcher[])
       ]);
       setAssignments(delivData);
+      setRoutes(routeData);
       setKindergartens(kgData);
       setDrivers(drvData);
       setCars(carData);
@@ -164,7 +170,8 @@ export const AdminDashboard: React.FC = () => {
         k.name.toLowerCase().includes(q) ||
         k.address.toLowerCase().includes(q) ||
         k.contact.toLowerCase().includes(q) ||
-        k.time.toLowerCase().includes(q) ||
+        (a.deliveryTime && a.deliveryTime.toLowerCase().includes(q)) ||
+        (a.routeName && a.routeName.toLowerCase().includes(q)) ||
         (a.driverName && a.driverName.toLowerCase().includes(q))
       );
     });
@@ -172,11 +179,18 @@ export const AdminDashboard: React.FC = () => {
 
   const filteredAssignments = useMemo(() => {
     return searchedAssignments.filter((a) => {
-      if (driverFilter === 'ALL') return true;
-      if (driverFilter === 'UNASSIGNED') return !a.driverId;
-      return a.driverId === driverFilter;
+      if (activeFilter === 'ALL') return true;
+      if (activeFilter === 'NO_ROUTE') return a.assignmentStatus === 'NoRoute';
+      if (activeFilter === 'ROUTE_NO_DRIVER') return a.assignmentStatus === 'RouteWithoutDriver';
+      if (activeFilter.startsWith('DRIVER:')) {
+        return a.driverId === activeFilter.slice('DRIVER:'.length);
+      }
+      if (activeFilter.startsWith('ROUTE:')) {
+        return String(a.routeId) === activeFilter.slice('ROUTE:'.length);
+      }
+      return true;
     });
-  }, [searchedAssignments, driverFilter]);
+  }, [searchedAssignments, activeFilter]);
 
   const filteredKindergartens = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -186,7 +200,8 @@ export const AdminDashboard: React.FC = () => {
         k.name.toLowerCase().includes(q) ||
         k.address.toLowerCase().includes(q) ||
         k.contact.toLowerCase().includes(q) ||
-        k.time.toLowerCase().includes(q)
+        k.time.toLowerCase().includes(q) ||
+        (k.routeName && k.routeName.toLowerCase().includes(q))
     );
   }, [kindergartens, searchQuery]);
 
@@ -202,42 +217,119 @@ export const AdminDashboard: React.FC = () => {
   }, [cars, searchQuery]);
 
   const totalStops = assignments.length;
-  const unassignedCount = assignments.filter((a) => !a.driverId).length;
+  const noRouteCount = assignments.filter((a) => a.assignmentStatus === 'NoRoute').length;
+  const routeWithoutDriverCount = assignments.filter(
+    (a) => a.assignmentStatus === 'RouteWithoutDriver'
+  ).length;
   const deliveredCount = assignments.filter((a) => a.isDelivered).length;
-  const inTransitCount = assignments.filter((a) => a.driverId && !a.isDelivered).length;
-  const totalCrates = assignments.reduce((acc, a) => acc + a.kindergarten.total, 0);
+  const totalCrates = assignments.reduce((acc, a) => acc + a.total, 0);
+  const unassignedDirectoryCount = kindergartens.filter((k) => k.routeId === null).length;
 
-  // Dispatch Actions
-  const handleAssignDriver = async (assignmentId: number, driverId: string | null) => {
+  // Route Management Handlers
+  const handleCreateRoute = async (name: string) => {
     setActionError(null);
-    const targetDriver = drivers.find((d) => d.id === driverId);
-    setAssignments((prev) =>
-      prev.map((a) =>
-        a.id === assignmentId
-          ? {
-              ...a,
-              driverId: driverId || null,
-              driverName: targetDriver ? targetDriver.name : null,
-              driverCar: targetDriver ? targetDriver.car : null,
-              driverColor: targetDriver ? targetDriver.color : null
-            }
-          : a
-      )
-    );
     try {
-      await api.deliveries.assign(assignmentId, driverId || null);
+      await api.routes.create(name);
       await fetchAllData();
-      showToast(
-        driverId
-          ? `Assigned stop to ${targetDriver?.name || 'Driver'}`
-          : 'Returned stop to Unassigned Pool'
-      );
+      showToast(`Created route "${name}"`);
     } catch (err: any) {
       setActionError(err.message);
-      await fetchAllData();
     }
   };
 
+  const handleRenameRoute = async (routeId: number, name: string) => {
+    setActionError(null);
+    try {
+      await api.routes.rename(routeId, name, selectedDate);
+      await fetchAllData();
+      showToast(`Renamed route to "${name}"`);
+    } catch (err: any) {
+      setActionError(err.message);
+    }
+  };
+
+  const handleAddKindergartenToRoute = async (
+    routeId: number,
+    kindergartenId: number,
+    options?: { confirmMove?: boolean; expectedCurrentRouteId?: number | null }
+  ): Promise<RouteMoveConflict | null> => {
+    setActionError(null);
+    try {
+      await api.routes.addKindergarten(
+        routeId,
+        {
+          kindergartenId,
+          confirmMove: options?.confirmMove ?? false,
+          expectedCurrentRouteId: options?.expectedCurrentRouteId ?? null
+        },
+        selectedDate
+      );
+      await fetchAllData();
+      showToast(options?.confirmMove ? 'Kindergarten moved to route' : 'Added kindergarten to route');
+      return null;
+    } catch (err: any) {
+      if (err instanceof ApiError && err.status === 409 && err.body) {
+        return err.body as RouteMoveConflict;
+      }
+      setActionError(err.message || 'Failed to update route membership');
+      return null;
+    }
+  };
+
+  const handleRemoveKindergartenFromRoute = async (routeId: number, kindergartenId: number) => {
+    setActionError(null);
+    try {
+      await api.routes.removeKindergarten(routeId, kindergartenId, selectedDate);
+      await fetchAllData();
+      showToast('Removed kindergarten from route (now unassigned)');
+    } catch (err: any) {
+      setActionError(err.message);
+    }
+  };
+
+  const handleAssignDriverToRoute = async (
+    routeId: number,
+    driverId: string | null
+  ): Promise<RouteAssignmentConflict | null> => {
+    setActionError(null);
+    try {
+      await api.routeAssignments.assign({
+        deliveryDate: selectedDate,
+        routeId,
+        driverId
+      });
+      await fetchAllData();
+      const drv = drivers.find((d) => d.id === driverId);
+      const route = routes.find((r) => r.id === routeId);
+      showToast(
+        driverId
+          ? `Assigned route "${route?.name || ''}" to ${drv?.name || 'driver'} for ${selectedDate}`
+          : `Unassigned driver from route "${route?.name || ''}" for ${selectedDate}`
+      );
+      return null;
+    } catch (err: any) {
+      if (err instanceof ApiError && err.status === 409 && err.body) {
+        return err.body as RouteAssignmentConflict;
+      }
+      setActionError(err.message || 'Failed to assign driver to route');
+      return null;
+    }
+  };
+
+  // PDF Import Callback
+  const handlePdfImported = async (result: PdfImportCommitResponse) => {
+    if (result.deliveryDate !== selectedDate) {
+      setSelectedDate(result.deliveryDate);
+    } else {
+      await fetchAllData();
+    }
+    setActiveTab('dispatch');
+    showToast(
+      `Imported ${result.importedCount} deliveries for ${result.deliveryDate} (${result.createdKindergartensCount} new kindergartens created)`
+    );
+  };
+
+  // Dispatch Stop Actions
   const handleChangeDriverColor = async (driverId: string, newColor: string) => {
     setDrivers((prev) => prev.map((d) => (d.id === driverId ? { ...d, color: newColor } : d)));
     setAssignments((prev) =>
@@ -276,42 +368,10 @@ export const AdminDashboard: React.FC = () => {
     }
   };
 
-  const handleSmartDistributePool = async () => {
-    if (drivers.length === 0) return;
-    const pool = assignments
-      .filter((a) => !a.driverId)
-      .sort(
-        (a, b) =>
-          a.kindergarten.time.localeCompare(b.kindergarten.time) ||
-          a.kindergarten.latitude - b.kindergarten.latitude
-      );
-    if (pool.length === 0) {
-      showToast('No unassigned stops in the pool to distribute.');
-      return;
-    }
-
-    setActionError(null);
-    try {
-      await Promise.all(
-        pool.map((stop, idx) => {
-          const targetDriver = drivers[idx % drivers.length];
-          return api.deliveries.assign(stop.id, targetDriver.id);
-        })
-      );
-      await Promise.all(
-        drivers.map((d) => api.deliveries.optimize({ driverId: d.id, date: selectedDate }))
-      );
-      await fetchAllData();
-      showToast(`Auto-assigned ${pool.length} stops across ${drivers.length} drivers!`);
-    } catch (err: any) {
-      setActionError(err.message);
-    }
-  };
-
   const handleMoveStop = async (driverId: string, index: number, direction: -1 | 1) => {
     const driverStops = assignments
       .filter((a) => a.driverId === driverId)
-      .sort((a, b) => a.sequenceOrder - b.sequenceOrder);
+      .sort((a, b) => (a.sequenceOrder || 9999) - (b.sequenceOrder || 9999));
 
     const targetIndex = index + direction;
     if (targetIndex < 0 || targetIndex >= driverStops.length) return;
@@ -352,10 +412,10 @@ export const AdminDashboard: React.FC = () => {
     try {
       await api.deliveries.reset(selectedDate);
       setSwapSplitPanels(false);
-      setDriverFilter('ALL');
+      setActiveFilter('ALL');
       await fetchAllData();
       setRefreshConfirmOpen(false);
-      showToast('All assignments for today have been reset to Unassigned.');
+      showToast(`Reset route driver assignments & checkmarks for ${selectedDate}.`);
     } catch (err: any) {
       setActionError(err.message || 'Failed to reset assignments');
     } finally {
@@ -371,9 +431,9 @@ export const AdminDashboard: React.FC = () => {
       address: '',
       contact: '',
       time: '09:00',
-      total: 10,
-      latitude: 59.953677,
-      longitude: 10.760444,
+      total: 0,
+      latitude: null,
+      longitude: null,
       googleMapsUrl: ''
     });
     setKgModalOpen(true);
@@ -403,7 +463,7 @@ export const AdminDashboard: React.FC = () => {
         showToast(`Updated "${kgForm.name}"`);
       } else {
         await api.kindergartens.create(kgForm);
-        showToast(`Created "${kgForm.name}"`);
+        showToast(`Created "${kgForm.name}" in permanent directory`);
       }
       setKgModalOpen(false);
       await fetchAllData();
@@ -468,12 +528,7 @@ export const AdminDashboard: React.FC = () => {
   // Dispatcher CRUD Handlers
   const openCreateDispatcher = () => {
     setEditingDispatcher(null);
-    setDispatcherForm({
-      name: '',
-      email: '',
-      password: '',
-      contact: '+47 '
-    });
+    setDispatcherForm({ name: '', email: '', password: '', contact: '+47 ' });
     setDispatcherModalOpen(true);
   };
 
@@ -514,11 +569,7 @@ export const AdminDashboard: React.FC = () => {
   // Car CRUD Handlers
   const openCreateCar = () => {
     setEditingCar(null);
-    setCarForm({
-      name: '',
-      numberPlate: '',
-      driverIds: []
-    });
+    setCarForm({ name: '', numberPlate: '', driverIds: [] });
     setCarModalOpen(true);
   };
 
@@ -584,10 +635,13 @@ export const AdminDashboard: React.FC = () => {
       if (pendingDelete.type === 'kg') {
         await api.kindergartens.delete(Number(pendingDelete.id));
         showToast(`Deleted "${pendingDelete.title}"`);
+      } else if (pendingDelete.type === 'route') {
+        await api.routes.delete(Number(pendingDelete.id));
+        showToast(`Deleted route "${pendingDelete.title}"`);
       } else if (pendingDelete.type === 'driver') {
         const drvId = String(pendingDelete.id);
         await api.drivers.delete(drvId);
-        if (driverFilter === drvId) setDriverFilter('ALL');
+        if (activeFilter === `DRIVER:${drvId}`) setActiveFilter('ALL');
         showToast(`Removed driver ${pendingDelete.title}`);
       } else if (pendingDelete.type === 'car') {
         await api.cars.delete(Number(pendingDelete.id));
@@ -605,9 +659,28 @@ export const AdminDashboard: React.FC = () => {
     }
   };
 
-  const tabs: { id: AdminTab; label: string; count: number; icon: React.ElementType }[] = [
-    { id: 'dispatch', label: 'Dispatch', count: assignments.length, icon: MapPin },
-    { id: 'kindergartens', label: 'Kindergartens', count: kindergartens.length, icon: Building2 },
+  const tabs: {
+    id: AdminTab;
+    label: string;
+    count: number;
+    alertCount?: number;
+    icon: React.ElementType;
+  }[] = [
+    {
+      id: 'dispatch',
+      label: `Deliveries (${selectedDate})`,
+      count: assignments.length,
+      alertCount: noRouteCount > 0 ? noRouteCount : undefined,
+      icon: MapPin
+    },
+    { id: 'routes', label: 'Routes', count: routes.length, icon: RouteIcon },
+    {
+      id: 'kindergartens',
+      label: 'All Kindergartens',
+      count: kindergartens.length,
+      alertCount: unassignedDirectoryCount > 0 ? unassignedDirectoryCount : undefined,
+      icon: Building2
+    },
     { id: 'drivers', label: 'Drivers', count: drivers.length, icon: Users },
     { id: 'cars', label: 'Cars', count: cars.length, icon: CarIcon },
     { id: 'dispatchers', label: 'Dispatchers', count: dispatchers.length, icon: ShieldCheck }
@@ -624,6 +697,7 @@ export const AdminDashboard: React.FC = () => {
         setSearchQuery={setSearchQuery}
         selectedDate={selectedDate}
         setSelectedDate={setSelectedDate}
+        onOpenPdfImport={() => setPdfImportOpen(true)}
         onOpenRefreshConfirm={() => setRefreshConfirmOpen(true)}
         onLogout={logout}
       />
@@ -650,14 +724,17 @@ export const AdminDashboard: React.FC = () => {
 
         <KpiStrip
           totalStops={totalStops}
-          unassignedCount={unassignedCount}
-          inTransitCount={inTransitCount}
+          noRouteCount={noRouteCount}
+          routeWithoutDriverCount={routeWithoutDriverCount}
           deliveredCount={deliveredCount}
           totalCrates={totalCrates}
           driversCount={drivers.length}
           selectedDate={selectedDate}
-          driverFilter={driverFilter}
-          onFilterChange={setDriverFilter}
+          activeFilter={activeFilter}
+          onFilterChange={(f) => {
+            setActiveTab('dispatch');
+            setActiveFilter(f);
+          }}
         />
 
         {/* Navigation Tabs & Contextual Action Bar */}
@@ -692,6 +769,14 @@ export const AdminDashboard: React.FC = () => {
                   >
                     {t.count}
                   </span>
+                  {t.alertCount && t.alertCount > 0 && (
+                    <span
+                      title={`${t.alertCount} not assigned to a route`}
+                      className="text-[10px] px-1.5 py-0.2 rounded-full bg-[var(--status-danger)] text-white font-bold"
+                    >
+                      {t.alertCount} !
+                    </span>
+                  )}
                 </button>
               );
             })}
@@ -699,41 +784,10 @@ export const AdminDashboard: React.FC = () => {
 
           <div className="flex items-center justify-between md:justify-end gap-2 flex-wrap">
             {activeTab === 'dispatch' && (
-              <>
-                {unassignedCount > 0 && (
-                  <Button variant="secondary" size="sm" onClick={handleSmartDistributePool}>
-                    <Wand2 className="w-3.5 h-3.5 text-[var(--accent-primary-vivid)]" />
-                    <span>Auto-Assign Pool ({unassignedCount})</span>
-                  </Button>
-                )}
-
-                <div className="inline-flex items-center surface-elevated border border-[var(--border-subtle)] p-1 rounded-xl">
-                  <button
-                    type="button"
-                    onClick={() => setDispatchMode('split')}
-                    className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
-                      dispatchMode === 'split'
-                        ? 'btn-primary'
-                        : 'text-[var(--text-body-color)] hover:text-[var(--text-heading)]'
-                    }`}
-                  >
-                    <LayoutGrid className="w-3.5 h-3.5" />
-                    <span>Split</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setDispatchMode('kanban')}
-                    className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
-                      dispatchMode === 'kanban'
-                        ? 'btn-primary'
-                        : 'text-[var(--text-body-color)] hover:text-[var(--text-heading)]'
-                    }`}
-                  >
-                    <Columns3 className="w-3.5 h-3.5" />
-                    <span>Kanban</span>
-                  </button>
-                </div>
-              </>
+              <Button variant="primary" size="sm" onClick={() => setPdfImportOpen(true)}>
+                <FileUp className="w-4 h-4" />
+                Upload delivery PDF
+              </Button>
             )}
 
             {activeTab === 'kindergartens' && (
@@ -769,40 +823,69 @@ export const AdminDashboard: React.FC = () => {
         {/* Active Tab Views */}
         {activeTab === 'dispatch' && (
           <DispatchWorkspace
-            dispatchMode={dispatchMode}
             swapSplitPanels={swapSplitPanels}
             onToggleSwapPanels={() => setSwapSplitPanels((s) => !s)}
             loading={loading}
+            selectedDate={selectedDate}
+            isTodaySelected={selectedDate === todayInOslo}
             assignments={assignments}
-            searchedAssignments={searchedAssignments}
             filteredAssignments={filteredAssignments}
+            routes={routes}
             drivers={drivers}
-            driverFilter={driverFilter}
-            onDriverFilterChange={setDriverFilter}
-            unassignedCount={unassignedCount}
-            onAssignDriver={handleAssignDriver}
+            activeFilter={activeFilter}
+            onFilterChange={setActiveFilter}
+            noRouteCount={noRouteCount}
+            routeWithoutDriverCount={routeWithoutDriverCount}
+            onAssignDriverToRoute={handleAssignDriverToRoute}
             onToggleDelivered={handleToggleDelivered}
             onOptimizeDriver={handleOptimizeDriver}
-            onSmartDistributePool={handleSmartDistributePool}
             onMoveStop={handleMoveStop}
             onChangeDriverColor={handleChangeDriverColor}
             onReorderRoute={handleReorderRoute}
+            onOpenPdfImport={() => setPdfImportOpen(true)}
+            onOpenRoutesTab={() => setActiveTab('routes')}
+          />
+        )}
+
+        {activeTab === 'routes' && (
+          <RoutesView
+            routes={routes}
+            kindergartens={kindergartens}
+            drivers={drivers}
+            selectedDate={selectedDate}
+            onCreateRoute={handleCreateRoute}
+            onRenameRoute={handleRenameRoute}
+            onDeleteRoute={(route) =>
+              setPendingDelete({
+                type: 'route',
+                id: route.id,
+                title: route.name,
+                message: `Delete route "${route.name}"?`
+              })
+            }
+            onAddKindergartenToRoute={handleAddKindergartenToRoute}
+            onRemoveKindergartenFromRoute={handleRemoveKindergartenFromRoute}
+            onAssignDriverToRoute={handleAssignDriverToRoute}
           />
         )}
 
         {activeTab === 'kindergartens' && (
           <KindergartensView
             kindergartens={filteredKindergartens}
+            routes={routes}
+            dailyDeliveries={assignments}
+            selectedDate={selectedDate}
             onEdit={openEditKg}
             onDelete={(kg) =>
               setPendingDelete({
                 type: 'kg',
                 id: kg.id,
                 title: kg.name,
-                message: `Delete kindergarten "${kg.name}"?`,
+                message: `Delete kindergarten "${kg.name}" from the permanent directory?`
               })
             }
             onCreate={openCreateKg}
+            onOpenRoutes={() => setActiveTab('routes')}
           />
         )}
 
@@ -861,14 +944,23 @@ export const AdminDashboard: React.FC = () => {
         )}
       </main>
 
+      {/* PDF Delivery Import Modal */}
+      <PdfImportModal
+        open={pdfImportOpen}
+        onClose={() => setPdfImportOpen(false)}
+        selectedDate={selectedDate}
+        allKindergartens={kindergartens}
+        onImported={handlePdfImported}
+      />
+
       {/* Reset Day Confirmation */}
       <ConfirmDialog
         open={refreshConfirmOpen}
         onClose={() => setRefreshConfirmOpen(false)}
         onConfirm={handleConfirmRefreshData}
         title="Reset Daily Assignments"
-        message={`Restore all assignments for ${selectedDate} to Unassigned Pool?`}
-        detail="All assigned drivers, route orders, and delivered checkmarks for this date will be cleared."
+        message={`Clear daily driver route assignments and delivery checkmarks for ${selectedDate}?`}
+        detail="Imported daily stops and permanent route memberships are preserved."
         confirmLabel="Yes, Reset Day"
         tone="danger"
         loading={refreshingData}
@@ -882,8 +974,10 @@ export const AdminDashboard: React.FC = () => {
         title="Confirm Deletion"
         message={pendingDelete?.message || ''}
         detail={
-          pendingDelete?.type === 'driver'
-            ? 'Any stops currently assigned to this driver will be returned to the Unassigned Pool.'
+          pendingDelete?.type === 'route'
+            ? 'All kindergartens on this route will become unassigned ("Not assigned to a route").'
+            : pendingDelete?.type === 'driver'
+            ? 'Any routes assigned to this driver will become unassigned.'
             : 'This action cannot be undone.'
         }
         confirmLabel="Delete"

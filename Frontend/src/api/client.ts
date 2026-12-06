@@ -3,10 +3,17 @@ import {
   Car,
   CreateDispatcherPayload,
   CreateDriverPayload,
+  DailyRouteAssignment,
+  DayStatus,
   DeliveryAssignment,
+  DeliveryRoute,
   Dispatcher,
   Driver,
+  DriverDailySchedule,
   Kindergarten,
+  PdfImportCommitResponse,
+  PdfImportPreviewResponse,
+  RowResolutionRequest,
   SaveCarPayload,
   SaveKindergartenPayload,
   UpdateDispatcherPayload,
@@ -16,10 +23,22 @@ import {
 
 const API_BASE = import.meta.env.VITE_API_URL ?? (import.meta.env.DEV ? 'http://localhost:5150' : '');
 
-function getAuthHeaders(): HeadersInit {
+export class ApiError extends Error {
+  status: number;
+  body: any;
+
+  constructor(message: string, status: number, body?: any) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.body = body;
+  }
+}
+
+function getAuthHeaders(includeJson = true): HeadersInit {
   const token = localStorage.getItem('matibox_token');
   return {
-    'Content-Type': 'application/json',
+    ...(includeJson ? { 'Content-Type': 'application/json' } : {}),
     ...(token ? { Authorization: `Bearer ${token}` } : {})
   };
 }
@@ -27,18 +46,24 @@ function getAuthHeaders(): HeadersInit {
 async function handleResponse<T>(res: Response): Promise<T> {
   if (!res.ok) {
     let errorMessage = `Request failed (${res.status})`;
+    let body: any = null;
     try {
-      const data = await res.json();
-      if (data?.message) errorMessage = data.message;
+      body = await res.json();
+      if (body?.message) errorMessage = body.message;
+      else if (body?.errorMessage) errorMessage = body.errorMessage;
     } catch {
       // ignore json parse errors
     }
-    throw new Error(errorMessage);
+    throw new ApiError(errorMessage, res.status, body);
   }
   if (res.status === 204) {
     return undefined as unknown as T;
   }
-  return res.json();
+  const text = await res.text();
+  if (!text) {
+    return null as unknown as T;
+  }
+  return JSON.parse(text) as T;
 }
 
 export const api = {
@@ -90,6 +115,151 @@ export const api = {
         headers: getAuthHeaders()
       });
       return handleResponse<void>(res);
+    }
+  },
+
+  routes: {
+    getAll: async (date?: string): Promise<DeliveryRoute[]> => {
+      const query = date ? `?date=${encodeURIComponent(date)}` : '';
+      const res = await fetch(`${API_BASE}/api/routes${query}`, {
+        headers: getAuthHeaders()
+      });
+      return handleResponse<DeliveryRoute[]>(res);
+    },
+    create: async (name: string): Promise<DeliveryRoute> => {
+      const res = await fetch(`${API_BASE}/api/routes`, {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({ name })
+      });
+      return handleResponse<DeliveryRoute>(res);
+    },
+    rename: async (id: number, name: string, date?: string): Promise<DeliveryRoute> => {
+      const query = date ? `?date=${encodeURIComponent(date)}` : '';
+      const res = await fetch(`${API_BASE}/api/routes/${id}${query}`, {
+        method: 'PUT',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({ name })
+      });
+      return handleResponse<DeliveryRoute>(res);
+    },
+    delete: async (id: number): Promise<void> => {
+      const res = await fetch(`${API_BASE}/api/routes/${id}`, {
+        method: 'DELETE',
+        headers: getAuthHeaders()
+      });
+      return handleResponse<void>(res);
+    },
+    addKindergarten: async (
+      routeId: number,
+      params: {
+        kindergartenId: number;
+        confirmMove?: boolean;
+        expectedCurrentRouteId?: number | null;
+      },
+      date?: string
+    ): Promise<DeliveryRoute> => {
+      const query = date ? `?date=${encodeURIComponent(date)}` : '';
+      const res = await fetch(`${API_BASE}/api/routes/${routeId}/kindergartens${query}`, {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify(params)
+      });
+      return handleResponse<DeliveryRoute>(res);
+    },
+    removeKindergarten: async (
+      routeId: number,
+      kindergartenId: number,
+      date?: string
+    ): Promise<DeliveryRoute> => {
+      const query = date ? `?date=${encodeURIComponent(date)}` : '';
+      const res = await fetch(
+        `${API_BASE}/api/routes/${routeId}/kindergartens/${kindergartenId}${query}`,
+        {
+          method: 'DELETE',
+          headers: getAuthHeaders()
+        }
+      );
+      return handleResponse<DeliveryRoute>(res);
+    }
+  },
+
+  routeAssignments: {
+    getByDate: async (date?: string): Promise<DailyRouteAssignment[]> => {
+      const query = date ? `?date=${encodeURIComponent(date)}` : '';
+      const res = await fetch(`${API_BASE}/api/route-assignments${query}`, {
+        headers: getAuthHeaders()
+      });
+      return handleResponse<DailyRouteAssignment[]>(res);
+    },
+    assign: async (params: {
+      deliveryDate: string;
+      routeId: number;
+      driverId: string | null;
+    }): Promise<DailyRouteAssignment | null> => {
+      const res = await fetch(`${API_BASE}/api/route-assignments`, {
+        method: 'PUT',
+        headers: getAuthHeaders(),
+        body: JSON.stringify(params)
+      });
+      return handleResponse<DailyRouteAssignment | null>(res);
+    },
+    unassign: async (date: string, routeId: number): Promise<void> => {
+      const res = await fetch(
+        `${API_BASE}/api/route-assignments?date=${encodeURIComponent(date)}&routeId=${routeId}`,
+        {
+          method: 'DELETE',
+          headers: getAuthHeaders()
+        }
+      );
+      return handleResponse<void>(res);
+    }
+  },
+
+  imports: {
+    previewPdf: async (
+      file: File,
+      selectedDate: string,
+      targetDate?: string
+    ): Promise<PdfImportPreviewResponse> => {
+      const formData = new FormData();
+      formData.append('file', file);
+      formData.append('selectedDate', selectedDate);
+      if (targetDate) {
+        formData.append('targetDate', targetDate);
+      }
+
+      const res = await fetch(`${API_BASE}/api/imports/pdf/preview`, {
+        method: 'POST',
+        headers: getAuthHeaders(false),
+        body: formData
+      });
+      return handleResponse<PdfImportPreviewResponse>(res);
+    },
+    commitPdf: async (params: {
+      file: File;
+      targetDate: string;
+      confirmDateMismatch: boolean;
+      applyRemovals: boolean;
+      allowRemoveCompleted?: boolean;
+      resolutions?: RowResolutionRequest[];
+    }): Promise<PdfImportCommitResponse> => {
+      const formData = new FormData();
+      formData.append('file', params.file);
+      formData.append('targetDate', params.targetDate);
+      formData.append('confirmDateMismatch', String(params.confirmDateMismatch));
+      formData.append('applyRemovals', String(params.applyRemovals));
+      formData.append('allowRemoveCompleted', String(Boolean(params.allowRemoveCompleted)));
+      if (params.resolutions && params.resolutions.length > 0) {
+        formData.append('resolutionsJson', JSON.stringify(params.resolutions));
+      }
+
+      const res = await fetch(`${API_BASE}/api/imports/pdf/commit`, {
+        method: 'POST',
+        headers: getAuthHeaders(false),
+        body: formData
+      });
+      return handleResponse<PdfImportCommitResponse>(res);
     }
   },
 
@@ -236,6 +406,23 @@ export const api = {
       });
       return handleResponse<DeliveryAssignment[]>(res);
     },
+    getMyDay: async (date?: string, driverId?: string): Promise<DriverDailySchedule> => {
+      const params = new URLSearchParams();
+      if (date) params.set('date', date);
+      if (driverId) params.set('driverId', driverId);
+      const qs = params.toString() ? `?${params.toString()}` : '';
+      const res = await fetch(`${API_BASE}/api/deliveries/my-day${qs}`, {
+        headers: getAuthHeaders()
+      });
+      return handleResponse<DriverDailySchedule>(res);
+    },
+    getDayStatus: async (date?: string): Promise<DayStatus> => {
+      const query = date ? `?date=${encodeURIComponent(date)}` : '';
+      const res = await fetch(`${API_BASE}/api/deliveries/day-status${query}`, {
+        headers: getAuthHeaders()
+      });
+      return handleResponse<DayStatus>(res);
+    },
     reset: async (date?: string): Promise<DeliveryAssignment[]> => {
       const query = date ? `?date=${encodeURIComponent(date)}` : '';
       const res = await fetch(`${API_BASE}/api/deliveries/reset${query}`, {
@@ -243,34 +430,6 @@ export const api = {
         headers: getAuthHeaders()
       });
       return handleResponse<DeliveryAssignment[]>(res);
-    },
-    claim: async (id: number, lat?: number, lng?: number): Promise<DeliveryAssignment> => {
-      const params = new URLSearchParams();
-      if (lat !== undefined && lng !== undefined) {
-        params.set('lat', String(lat));
-        params.set('lng', String(lng));
-      }
-      const qs = params.toString() ? `?${params.toString()}` : '';
-      const res = await fetch(`${API_BASE}/api/deliveries/${id}/claim${qs}`, {
-        method: 'POST',
-        headers: getAuthHeaders()
-      });
-      return handleResponse<DeliveryAssignment>(res);
-    },
-    unclaim: async (id: number): Promise<DeliveryAssignment> => {
-      const res = await fetch(`${API_BASE}/api/deliveries/${id}/unclaim`, {
-        method: 'POST',
-        headers: getAuthHeaders()
-      });
-      return handleResponse<DeliveryAssignment>(res);
-    },
-    assign: async (id: number, driverId: string | null): Promise<DeliveryAssignment> => {
-      const res = await fetch(`${API_BASE}/api/deliveries/${id}/assign`, {
-        method: 'POST',
-        headers: getAuthHeaders(),
-        body: JSON.stringify({ driverId })
-      });
-      return handleResponse<DeliveryAssignment>(res);
     },
     optimize: async (params: {
       driverId?: string;

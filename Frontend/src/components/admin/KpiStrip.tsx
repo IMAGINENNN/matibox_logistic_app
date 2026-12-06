@@ -1,27 +1,27 @@
 import React from 'react';
-import { Building2, CheckCircle2, Clock, Package, Truck } from 'lucide-react';
+import { AlertTriangle, Building2, CheckCircle2, Package, Route as RouteIcon } from 'lucide-react';
 
 interface KpiStripProps {
   totalStops: number;
-  unassignedCount: number;
-  inTransitCount: number;
+  noRouteCount: number;
+  routeWithoutDriverCount: number;
   deliveredCount: number;
   totalCrates: number;
   driversCount: number;
   selectedDate: string;
-  driverFilter: string;
+  activeFilter: string;
   onFilterChange: (filter: string) => void;
 }
 
 export const KpiStrip: React.FC<KpiStripProps> = ({
   totalStops,
-  unassignedCount,
-  inTransitCount,
+  noRouteCount,
+  routeWithoutDriverCount,
   deliveredCount,
   totalCrates,
   driversCount,
   selectedDate,
-  driverFilter,
+  activeFilter,
   onFilterChange
 }) => {
   const completionPct = totalStops > 0 ? Math.round((deliveredCount / totalStops) * 100) : 0;
@@ -29,34 +29,37 @@ export const KpiStrip: React.FC<KpiStripProps> = ({
   const cards = [
     {
       id: 'total',
-      label: 'Total Stops',
+      label: 'Scheduled Stops',
       value: totalStops,
       sub: selectedDate,
       icon: Building2,
       toneClass: 'text-[var(--text-heading)]',
       iconColor: 'var(--accent-primary-vivid)',
       onClick: () => onFilterChange('ALL'),
-      active: driverFilter === 'ALL'
+      active: activeFilter === 'ALL'
     },
     {
-      id: 'unassigned',
-      label: 'Unassigned',
-      value: unassignedCount,
-      sub: 'Pool · Ready',
-      icon: Clock,
-      toneClass: 'text-[var(--status-warning)]',
-      iconColor: 'var(--status-warning)',
-      onClick: () => onFilterChange('UNASSIGNED'),
-      active: driverFilter === 'UNASSIGNED'
+      id: 'no-route',
+      label: 'Not Assigned to Route',
+      value: noRouteCount,
+      sub: noRouteCount > 0 ? 'Needs route assignment' : 'All stops on routes',
+      icon: AlertTriangle,
+      toneClass: noRouteCount > 0 ? 'text-[var(--status-danger)]' : 'text-[var(--status-success)]',
+      iconColor: noRouteCount > 0 ? 'var(--status-danger)' : 'var(--status-success)',
+      highlight: noRouteCount > 0,
+      onClick: () => onFilterChange('NO_ROUTE'),
+      active: activeFilter === 'NO_ROUTE'
     },
     {
-      id: 'transit',
-      label: 'In Transit',
-      value: inTransitCount,
-      sub: 'On active routes',
-      icon: Truck,
-      toneClass: 'text-[var(--accent-primary-vivid)]',
-      iconColor: 'var(--accent-primary-vivid)'
+      id: 'no-driver',
+      label: 'Route Without Driver',
+      value: routeWithoutDriverCount,
+      sub: 'On route · No driver for date',
+      icon: RouteIcon,
+      toneClass: routeWithoutDriverCount > 0 ? 'text-[var(--status-warning)]' : 'text-[var(--text-heading)]',
+      iconColor: routeWithoutDriverCount > 0 ? 'var(--status-warning)' : 'var(--text-muted)',
+      onClick: () => onFilterChange('ROUTE_NO_DRIVER'),
+      active: activeFilter === 'ROUTE_NO_DRIVER'
     },
     {
       id: 'delivered',
@@ -74,9 +77,9 @@ export const KpiStrip: React.FC<KpiStripProps> = ({
     },
     {
       id: 'units',
-      label: 'Total Units',
+      label: 'Total Units (Tot)',
       value: totalCrates,
-      sub: `${driversCount} active drivers`,
+      sub: `${driversCount} drivers`,
       icon: Package,
       toneClass: 'text-[var(--text-heading)]',
       iconColor: 'var(--text-muted)',
@@ -109,6 +112,10 @@ export const KpiStrip: React.FC<KpiStripProps> = ({
               card.spanMobile ? 'col-span-2 sm:col-span-1' : ''
             } ${isInteractive ? 'cursor-pointer hover:border-[var(--accent-primary)]/50' : ''} ${
               card.active ? 'ring-2 ring-[var(--accent-primary)] border-transparent' : ''
+            } ${
+              card.highlight && !card.active
+                ? 'border-[var(--status-danger)]/50 bg-[var(--status-danger-soft)]/35'
+                : ''
             }`}
           >
             <div className="flex items-center justify-between gap-2">

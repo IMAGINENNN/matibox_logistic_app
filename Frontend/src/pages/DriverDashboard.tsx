@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
+  Calendar,
   CarFront,
   CheckCircle2,
   Clock,
@@ -15,10 +16,8 @@ import {
   Navigation,
   Package,
   Phone,
-  PlusCircle,
   Radio,
-  RotateCcw,
-  Search,
+  Route as RouteIcon,
   Sun,
   Truck,
   UserCheck,
@@ -29,7 +28,8 @@ import { api } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useGlassTheme } from '../context/ThemeContext';
 import { useLogisticsHub } from '../hooks/useLogisticsHub';
-import { Car, DeliveryAssignment, Driver } from '../types';
+import { buildMapsHref, getTodayInOslo } from '../utils/date';
+import { Car, DeliveryAssignment, Driver, DriverDailySchedule } from '../types';
 import { LogisticsMap } from '../components/LogisticsMap';
 import { MatiboxLogo } from '../components/MatiboxLogo';
 import { GlassPanel } from '../components/GlassPanel';
@@ -38,7 +38,7 @@ import { Badge } from '../components/ui/Badge';
 import { Toast } from '../components/ui/Toast';
 import { EmptyState } from '../components/ui/EmptyState';
 
-type DriverViewTab = 'route' | 'pool' | 'cars';
+type DriverViewTab = 'route' | 'cars';
 
 // Oslo Central Hub fallback coordinates (Maridalsveien 300, Oslo)
 const HUB_LAT = 59.953677;
@@ -50,23 +50,20 @@ export const DriverDashboard: React.FC = () => {
 
   const [activeTab, setActiveTab] = useState<DriverViewTab>('route');
   const [showMap, setShowMap] = useState<boolean>(false);
-  const [assignments, setAssignments] = useState<DeliveryAssignment[]>([]);
+  const [selectedDate, setSelectedDate] = useState<string>(() => getTodayInOslo());
+  const [schedule, setSchedule] = useState<DriverDailySchedule | null>(null);
   const [cars, setCars] = useState<Car[]>([]);
   const [drivers, setDrivers] = useState<Driver[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [optimizing, setOptimizing] = useState<boolean>(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [searchQuery, setSearchQuery] = useState<string>('');
   const [gpsSharingActive, setGpsSharingActive] = useState<boolean>(false);
   const [busyAssignmentId, setBusyAssignmentId] = useState<number | null>(null);
 
-  // Drag & drop state for driver route reordering and claiming
+  // Drag & drop state for reordering stops within driver's assigned route
   const [draggedStopId, setDraggedStopId] = useState<number | null>(null);
   const [dragOverStopId, setDragOverStopId] = useState<number | null>(null);
-  const [dragOverRouteTab, setDragOverRouteTab] = useState<boolean>(false);
-
-  const today = new Date().toISOString().split('T')[0];
 
   const showToast = (msg: string) => {
     setStatusMsg(msg);
@@ -75,12 +72,12 @@ export const DriverDashboard: React.FC = () => {
 
   const fetchDeliveries = useCallback(async () => {
     try {
-      const [delivData, carData, driverData] = await Promise.all([
-        api.deliveries.getByDate(today),
+      const [daySchedule, carData, driverData] = await Promise.all([
+        api.deliveries.getMyDay(selectedDate),
         api.cars.getAll().catch(() => [] as Car[]),
         api.drivers.getAll().catch(() => [] as Driver[])
       ]);
-      setAssignments(delivData);
+      setSchedule(daySchedule);
       setCars(carData);
       setDrivers(driverData);
       setErrorMsg(null);
@@ -89,7 +86,7 @@ export const DriverDashboard: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [today]);
+  }, [selectedDate]);
 
   useEffect(() => {
     fetchDeliveries();
@@ -111,28 +108,11 @@ export const DriverDashboard: React.FC = () => {
 
   const myStops = useMemo(
     () =>
-      assignments
-        .filter((a) => a.driverId === user?.id)
-        .sort((a, b) => a.sequenceOrder - b.sequenceOrder),
-    [assignments, user?.id]
+      [...(schedule?.stops ?? [])].sort(
+        (a, b) => (a.sequenceOrder || 9999) - (b.sequenceOrder || 9999)
+      ),
+    [schedule]
   );
-
-  const poolStops = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    return assignments
-      .filter((a) => !a.driverId)
-      .filter((a) => {
-        if (!q) return true;
-        const k = a.kindergarten;
-        return (
-          k.name.toLowerCase().includes(q) ||
-          k.address.toLowerCase().includes(q) ||
-          k.contact.toLowerCase().includes(q) ||
-          k.time.toLowerCase().includes(q)
-        );
-      })
-      .sort((a, b) => a.kindergarten.time.localeCompare(b.kindergarten.time));
-  }, [assignments, searchQuery]);
 
   const nextActiveStop = useMemo(
     () => myStops.find((s) => !s.isDelivered) || null,
@@ -214,7 +194,7 @@ export const DriverDashboard: React.FC = () => {
   const totalStops = myStops.length;
   const remainingCrates = myStops
     .filter((s) => !s.isDelivered)
-    .reduce((sum, s) => sum + s.kindergarten.total, 0);
+    .reduce((sum, s) => sum + s.total, 0);
   const progressPct = totalStops > 0 ? Math.round((deliveredCount / totalStops) * 100) : 0;
 
   const getDriverCoordinates = (): Promise<{ lat?: number; lng?: number }> => {
@@ -229,37 +209,6 @@ export const DriverDashboard: React.FC = () => {
         { enableHighAccuracy: true, timeout: 3500 }
       );
     });
-  };
-
-  const handleClaimStop = async (assignmentId: number) => {
-    if (busyAssignmentId === assignmentId) return;
-    setBusyAssignmentId(assignmentId);
-    setErrorMsg(null);
-    try {
-      const coords = await getDriverCoordinates();
-      await api.deliveries.claim(assignmentId, coords.lat, coords.lng);
-      await fetchDeliveries();
-      showToast('Stop added to your route & auto-sequenced!');
-    } catch (err: any) {
-      setErrorMsg(err.message);
-    } finally {
-      setBusyAssignmentId((cur) => (cur === assignmentId ? null : cur));
-    }
-  };
-
-  const handleUnclaimStop = async (assignmentId: number) => {
-    if (busyAssignmentId === assignmentId) return;
-    setBusyAssignmentId(assignmentId);
-    setErrorMsg(null);
-    try {
-      await api.deliveries.unclaim(assignmentId);
-      await fetchDeliveries();
-      showToast('Stop returned to Unassigned Pool');
-    } catch (err: any) {
-      setErrorMsg(err.message);
-    } finally {
-      setBusyAssignmentId((cur) => (cur === assignmentId ? null : cur));
-    }
   };
 
   const handleToggleDelivered = async (stop: DeliveryAssignment) => {
@@ -283,7 +232,7 @@ export const DriverDashboard: React.FC = () => {
     try {
       const coords = await getDriverCoordinates();
       await api.deliveries.optimize({
-        date: today,
+        date: selectedDate,
         startLatitude: coords.lat,
         startLongitude: coords.lng
       });
@@ -310,7 +259,7 @@ export const DriverDashboard: React.FC = () => {
 
     try {
       await api.deliveries.reorder({
-        date: today,
+        date: selectedDate,
         orderedAssignmentIds: updated.map((s) => s.id)
       });
       await fetchDeliveries();
@@ -342,7 +291,7 @@ export const DriverDashboard: React.FC = () => {
 
     try {
       await api.deliveries.reorder({
-        date: today,
+        date: selectedDate,
         orderedAssignmentIds: updated.map((s) => s.id)
       });
       await fetchDeliveries();
@@ -376,9 +325,10 @@ export const DriverDashboard: React.FC = () => {
 
   const navItems: { id: DriverViewTab; label: string; count: number; icon: React.ElementType }[] = [
     { id: 'route', label: 'My Route', count: myStops.length, icon: ListChecks },
-    { id: 'pool', label: 'Pick Stops', count: poolStops.length, icon: PlusCircle },
     { id: 'cars', label: 'Cars', count: cars.length, icon: CarFront }
   ];
+
+  const nextStopMapsHref = nextActiveStop ? buildMapsHref(nextActiveStop.kindergarten) : null;
 
   return (
     <div className="min-h-[100dvh] pb-28 lg:pb-10 flex flex-col">
@@ -386,7 +336,6 @@ export const DriverDashboard: React.FC = () => {
       <header className="sticky top-0 z-40 px-2.5 sm:px-6 pt-2 sm:pt-3">
         <div className="max-w-5xl mx-auto glass-floating-strong rounded-2xl sm:rounded-3xl px-3 sm:px-5 py-2.5 sm:py-3 space-y-2 lg:space-y-0">
           <div className="flex items-center justify-between gap-2 min-w-0">
-            {/* Brand + Desktop Driver Identity */}
             <div className="flex items-center gap-3 min-w-0">
               <div className="shrink-0">
                 <MatiboxLogo size="sm" darkText={theme === 'dark'} />
@@ -427,7 +376,7 @@ export const DriverDashboard: React.FC = () => {
               </div>
             </div>
 
-            {/* Desktop Tab Switcher (Hidden on Mobile, shown in Bottom Dock instead) */}
+            {/* Desktop Tab Switcher */}
             <div
               role="tablist"
               aria-label="Driver sections"
@@ -436,7 +385,6 @@ export const DriverDashboard: React.FC = () => {
               {navItems.map((item) => {
                 const Icon = item.icon;
                 const isActive = activeTab === item.id;
-                const isRouteDrop = item.id === 'route' && dragOverRouteTab;
                 return (
                   <button
                     key={item.id}
@@ -444,33 +392,7 @@ export const DriverDashboard: React.FC = () => {
                     aria-selected={isActive}
                     type="button"
                     onClick={() => setActiveTab(item.id)}
-                    onDragOver={
-                      item.id === 'route'
-                        ? (e) => {
-                            e.preventDefault();
-                            setDragOverRouteTab(true);
-                          }
-                        : undefined
-                    }
-                    onDragLeave={
-                      item.id === 'route' ? () => setDragOverRouteTab(false) : undefined
-                    }
-                    onDrop={
-                      item.id === 'route'
-                        ? async (e) => {
-                            e.preventDefault();
-                            setDragOverRouteTab(false);
-                            if (draggedStopId !== null) {
-                              await handleClaimStop(draggedStopId);
-                              setDraggedStopId(null);
-                              setActiveTab('route');
-                            }
-                          }
-                        : undefined
-                    }
                     className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer tabular-nums ${
-                      isRouteDrop ? 'drop-zone-active scale-105' : ''
-                    } ${
                       isActive
                         ? 'btn-primary'
                         : 'text-[var(--text-body-color)] hover:text-[var(--text-heading)] hover:bg-[var(--surface-hover)]'
@@ -490,24 +412,19 @@ export const DriverDashboard: React.FC = () => {
               })}
             </div>
 
-            {/* Right Controls: Sync/GPS Indicator, Theme, Exit */}
+            {/* Right Controls */}
             <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
-              <span
-                className="inline-flex lg:hidden items-center gap-1 px-2 py-1.5 rounded-full text-[11px] font-semibold border shrink-0"
-                style={{
-                  background: gpsSharingActive ? 'var(--status-success-soft)' : 'var(--status-warning-soft)',
-                  borderColor: 'var(--border-subtle)',
-                  color: gpsSharingActive ? 'var(--status-success)' : 'var(--status-warning)'
-                }}
-                title={gpsSharingActive ? 'Live GPS Sharing Active' : 'Connecting GPS'}
-              >
-                <span
-                  className={`w-2 h-2 rounded-full ${
-                    gpsSharingActive ? 'bg-[var(--status-success)] animate-pulse' : 'bg-[var(--status-warning)]'
-                  }`}
+              <label className="flex items-center input-field rounded-xl px-2.5 py-1.5 min-h-[36px] text-xs font-semibold cursor-pointer">
+                <Calendar className="w-3.5 h-3.5 mr-1.5 text-[var(--accent-primary-vivid)]" />
+                <input
+                  type="date"
+                  aria-label="Delivery date"
+                  value={selectedDate}
+                  onChange={(e) => setSelectedDate(e.target.value)}
+                  className="bg-transparent focus:outline-none text-xs font-semibold tabular-nums w-[105px]"
+                  style={{ color: 'var(--text-heading)' }}
                 />
-                <span className="hidden xs:inline">{gpsSharingActive ? 'GPS Live' : 'GPS'}</span>
-              </span>
+              </label>
 
               <span
                 className="hidden lg:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl surface-elevated border border-[var(--border-subtle)] text-[11px] font-semibold"
@@ -548,7 +465,7 @@ export const DriverDashboard: React.FC = () => {
             </div>
           </div>
 
-          {/* Mobile & Tablet Driver Identity Strip — Full-Width & Zero Truncation */}
+          {/* Mobile & Tablet Driver Identity Strip */}
           <div className="lg:hidden pt-2 border-t border-[var(--border-subtle)] flex items-center justify-between gap-2 min-w-0">
             <div className="flex items-center gap-2 min-w-0">
               <span
@@ -599,14 +516,28 @@ export const DriverDashboard: React.FC = () => {
           </div>
         )}
 
-        {/* Shift Progress Card */}
-        <GlassPanel bodyClassName="px-4 py-3.5 space-y-2">
-          <div className="flex items-center justify-between text-xs gap-2 tabular-nums">
-            <span className="font-bold" style={{ color: 'var(--text-heading)' }}>
-              Today's Route: {deliveredCount} of {totalStops} Delivered ({progressPct}%)
-            </span>
-            <span className="font-bold shrink-0" style={{ color: myColor }}>
-              {remainingCrates} units left
+        {/* Shift & Assigned Route Progress Card */}
+        <GlassPanel bodyClassName="px-4 py-3.5 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
+              <RouteIcon className="w-4 h-4 text-[var(--accent-primary-vivid)]" />
+              {schedule?.assignedRouteName ? (
+                <>
+                  <span className="text-sm font-bold" style={{ color: 'var(--text-heading)' }}>
+                    Route: {schedule.assignedRouteName}
+                  </span>
+                  <Badge tone="info">
+                    {totalStops} of {schedule.routeKindergartenCount} route kindergartens scheduled
+                  </Badge>
+                </>
+              ) : (
+                <span className="text-sm font-bold" style={{ color: 'var(--text-muted)' }}>
+                  No route assigned for {selectedDate}
+                </span>
+              )}
+            </div>
+            <span className="text-xs font-bold tabular-nums" style={{ color: myColor }}>
+              {deliveredCount}/{totalStops} delivered ({progressPct}%) · {remainingCrates} units left
             </span>
           </div>
           <div className="w-full h-2 bg-[var(--surface-subtle)] rounded-full overflow-hidden">
@@ -620,7 +551,7 @@ export const DriverDashboard: React.FC = () => {
           </div>
         </GlassPanel>
 
-        {/* NEXT STOP SPOTLIGHT HERO CARD (Uber Trip Card Ergonomics) */}
+        {/* NEXT STOP SPOTLIGHT HERO CARD */}
         {activeTab === 'route' && nextActiveStop && (
           <GlassPanel
             title={
@@ -650,34 +581,33 @@ export const DriverDashboard: React.FC = () => {
                   </a>
                 )}
                 <p className="text-xs mt-0.5" style={{ color: 'var(--text-body-color)' }}>
-                  {nextActiveStop.kindergarten.address}
+                  {nextActiveStop.kindergarten.address || 'Address not listed'}
                 </p>
               </div>
               <div className="flex items-center gap-1.5 shrink-0">
                 <Badge tone="warning">
                   <Clock className="w-3 h-3" />
-                  By {nextActiveStop.kindergarten.time}
+                  By {nextActiveStop.deliveryTime || nextActiveStop.kindergarten.time || '—'}
                 </Badge>
                 <Badge tone="neutral">
                   <Package className="w-3 h-3" />
-                  {nextActiveStop.kindergarten.total} units
+                  Tot: {nextActiveStop.total}
                 </Badge>
               </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-              <a
-                href={
-                  nextActiveStop.kindergarten.googleMapsUrl ||
-                  `https://www.google.com/maps/dir/?api=1&destination=${nextActiveStop.kindergarten.latitude},${nextActiveStop.kindergarten.longitude}`
-                }
-                target="_blank"
-                rel="noreferrer"
-                className="btn-secondary min-h-[46px] px-4 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-2"
-              >
-                <Navigation className="w-4 h-4 text-[var(--accent-primary-vivid)]" />
-                <span>Start GPS Navigation</span>
-              </a>
+              {nextStopMapsHref && (
+                <a
+                  href={nextStopMapsHref}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="btn-secondary min-h-[46px] px-4 rounded-xl text-xs font-bold inline-flex items-center justify-center gap-2"
+                >
+                  <Navigation className="w-4 h-4 text-[var(--accent-primary-vivid)]" />
+                  <span>Start GPS Navigation</span>
+                </a>
+              )}
 
               {nextActiveStop.kindergarten.contact && (
                 <a
@@ -704,50 +634,22 @@ export const DriverDashboard: React.FC = () => {
           </GlassPanel>
         )}
 
-        {/* Action Toolbar: Optimize / Search + Map Toggle */}
-        {activeTab !== 'cars' && (
+        {/* Action Toolbar: Optimize + Map Toggle */}
+        {activeTab === 'route' && (
           <div className="flex flex-wrap items-center justify-between gap-2">
-            {activeTab === 'route' ? (
-              <Button
-                variant="primary"
-                size="md"
-                onClick={handleOptimizeRoute}
-                disabled={optimizing || myStops.length < 2}
-                loading={optimizing}
-                className="flex-1 min-w-0"
-              >
-                <Compass className={`w-4 h-4 ${optimizing ? 'animate-spin' : ''}`} />
-                <span className="truncate">
-                  {optimizing ? 'Optimizing Route...' : 'Auto-Optimize Route (Deadline + GPS)'}
-                </span>
-              </Button>
-            ) : (
-              <div className="relative flex-1 min-w-[180px]">
-                <Search
-                  className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
-                  style={{ color: 'var(--text-muted)' }}
-                />
-                <input
-                  type="search"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search available kindergartens or phone..."
-                  aria-label="Search available kindergartens"
-                  className="input-field w-full pl-9 pr-8 py-2.5 rounded-xl text-xs font-medium min-h-[42px]"
-                />
-                {searchQuery && (
-                  <button
-                    type="button"
-                    onClick={() => setSearchQuery('')}
-                    aria-label="Clear search"
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded-lg hover:bg-[var(--surface-hover)] cursor-pointer"
-                    style={{ color: 'var(--text-muted)' }}
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                )}
-              </div>
-            )}
+            <Button
+              variant="primary"
+              size="md"
+              onClick={handleOptimizeRoute}
+              disabled={optimizing || myStops.length < 2}
+              loading={optimizing}
+              className="flex-1 min-w-0"
+            >
+              <Compass className={`w-4 h-4 ${optimizing ? 'animate-spin' : ''}`} />
+              <span className="truncate">
+                {optimizing ? 'Optimizing Route...' : 'Auto-Optimize Route (Deadline + GPS)'}
+              </span>
+            </Button>
 
             <Button
               variant={showMap ? 'primary' : 'secondary'}
@@ -761,8 +663,8 @@ export const DriverDashboard: React.FC = () => {
           </div>
         )}
 
-        {/* Responsive Split Grid on Desktop when Map is open */}
-        {activeTab !== 'cars' && (
+        {/* Responsive Split Grid when Map is open */}
+        {activeTab === 'route' && (
           <div
             className={`grid grid-cols-1 gap-4 items-start ${
               showMap ? 'lg:grid-cols-12' : ''
@@ -772,14 +674,13 @@ export const DriverDashboard: React.FC = () => {
               <div className="lg:col-span-5 lg:sticky lg:top-24 animate-enter">
                 <GlassPanel
                   allowExpand
-                  title="Live Route & Pool Map"
+                  title={schedule?.assignedRouteName ? `Map — ${schedule.assignedRouteName}` : 'Route Map'}
                   subtitle="Your live GPS position is shared with Dispatch"
                   bodyClassName="p-3"
                 >
                   <LogisticsMap
-                    assignments={activeTab === 'route' ? myStops : poolStops}
+                    assignments={myStops}
                     drivers={drivers}
-                    onClaim={handleClaimStop}
                     onToggleDelivered={handleToggleDelivered}
                     heightClass="h-[320px] sm:h-[380px] lg:h-[500px]"
                   />
@@ -788,236 +689,105 @@ export const DriverDashboard: React.FC = () => {
             )}
 
             <div className={showMap ? 'lg:col-span-7' : ''}>
-              {/* TAB 1: DRIVER'S ROUTE CHECKLIST */}
-              {activeTab === 'route' && (
-                <GlassPanel
-                  title={`My Delivery Sequence (${myStops.length})`}
-                  subtitle="Drag stop cards or use arrows to adjust your delivery order"
-                  bodyClassName="p-3 space-y-2.5"
-                >
-                  {loading ? (
-                    <div
-                      className="p-8 text-center text-xs font-semibold"
-                      style={{ color: 'var(--text-muted)' }}
-                    >
-                      Loading your route...
-                    </div>
-                  ) : myStops.length === 0 ? (
-                    <EmptyState
-                      icon={<PlusCircle className="w-5 h-5" />}
-                      title="Your route is empty"
-                      description="Browse unassigned kindergartens in the pool to claim stops for today's delivery run."
-                      action={
-                        <Button variant="primary" size="md" onClick={() => setActiveTab('pool')}>
-                          Browse Available Stops ({poolStops.length})
-                        </Button>
-                      }
-                    />
-                  ) : (
-                    myStops.map((stop, idx) => {
-                      const k = stop.kindergarten;
-                      const isDraggingThis = draggedStopId === stop.id;
-                      const isDropTargetThis = dragOverStopId === stop.id;
+              <GlassPanel
+                title={`My Delivery Stops (${myStops.length})`}
+                subtitle="Drag stop cards or use arrows to adjust your stop order"
+                bodyClassName="p-3 space-y-2.5"
+              >
+                {loading ? (
+                  <div
+                    className="p-8 text-center text-xs font-semibold"
+                    style={{ color: 'var(--text-muted)' }}
+                  >
+                    Loading your route...
+                  </div>
+                ) : !schedule?.hasImportedDeliveries ? (
+                  <EmptyState
+                    icon={<Calendar className="w-5 h-5" />}
+                    title="No delivery list imported for this date"
+                    description={
+                      schedule?.assignedRouteName
+                        ? `You are assigned to route "${schedule.assignedRouteName}" for ${selectedDate}. Your stops will appear automatically once Dispatch imports the daily kitchen PDF.`
+                        : `Dispatch has not imported a delivery list for ${selectedDate} yet.`
+                    }
+                  />
+                ) : !schedule.assignedRouteId ? (
+                  <EmptyState
+                    icon={<RouteIcon className="w-5 h-5" />}
+                    title="No route assigned to you for this date"
+                    description={`Dispatch has not assigned a delivery route to you for ${selectedDate}. Check back once your route is assigned.`}
+                  />
+                ) : myStops.length === 0 ? (
+                  <EmptyState
+                    icon={<CheckCircle2 className="w-5 h-5 text-[var(--status-success)]" />}
+                    title="No deliveries scheduled on your route today"
+                    description={`Route "${schedule.assignedRouteName}" contains ${schedule.routeKindergartenCount} kindergartens, and none appear on the imported delivery list for ${selectedDate}.`}
+                  />
+                ) : (
+                  myStops.map((stop, idx) => {
+                    const k = stop.kindergarten;
+                    const isDraggingThis = draggedStopId === stop.id;
+                    const isDropTargetThis = dragOverStopId === stop.id;
+                    const mapsHref = buildMapsHref(k);
 
-                      return (
-                        <div
-                          key={stop.id}
-                          draggable
-                          onDragStart={(e) => {
-                            e.dataTransfer.effectAllowed = 'move';
-                            e.dataTransfer.setData('text/plain', String(stop.id));
-                            setDraggedStopId(stop.id);
-                          }}
-                          onDragEnd={() => {
-                            setDraggedStopId(null);
-                            setDragOverStopId(null);
-                          }}
-                          onDragOver={(e) => {
-                            e.preventDefault();
-                            if (dragOverStopId !== stop.id) setDragOverStopId(stop.id);
-                          }}
-                          onDrop={(e) => {
-                            e.preventDefault();
-                            handleDropReorderStop(stop.id);
-                          }}
-                          className={`rounded-2xl p-3.5 sm:p-4 draggable-item cursor-grab active:cursor-grabbing space-y-3 border ${
-                            isDraggingThis ? 'is-dragging' : ''
-                          } ${isDropTargetThis ? 'drop-zone-active' : ''} ${
-                            stop.isDelivered
-                              ? 'bg-[var(--status-success-soft)]/50 border-[var(--status-success)]/30'
-                              : 'surface-elevated border-[var(--border-subtle)] hover:border-[var(--accent-primary)]/50'
-                          }`}
-                        >
-                          <div className="flex items-start justify-between gap-2">
-                            <div className="flex items-start gap-2.5 min-w-0">
-                              <div
-                                className="mt-2 opacity-60 hover:opacity-100 shrink-0 hidden sm:block"
-                                style={{ color: 'var(--text-muted)' }}
-                                title="Drag to reorder stop"
-                              >
-                                <GripVertical className="w-4 h-4" />
-                              </div>
-
-                              <div
-                                className="w-8 h-8 rounded-xl flex items-center justify-center font-bold text-xs shrink-0 text-white tabular-nums shadow-sm"
-                                style={{
-                                  backgroundColor: stop.isDelivered ? '#10B981' : myColor
-                                }}
-                              >
-                                {stop.isDelivered ? '✓' : `#${stop.sequenceOrder || idx + 1}`}
-                              </div>
-
-                              <div className="min-w-0">
-                                <h3
-                                  className={`font-bold text-sm sm:text-base leading-snug ${
-                                    stop.isDelivered ? 'line-through opacity-60' : ''
-                                  }`}
-                                  style={{ color: 'var(--text-heading)' }}
-                                >
-                                  {k.name}
-                                </h3>
-
-                                {k.contact && (
-                                  <a
-                                    href={`tel:${k.contact}`}
-                                    className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--accent-primary-vivid)] hover:underline mt-0.5 tabular-nums"
-                                  >
-                                    <Phone className="w-3 h-3" />
-                                    {k.contact}
-                                  </a>
-                                )}
-
-                                <p
-                                  className="text-xs mt-0.5"
-                                  style={{ color: 'var(--text-muted)' }}
-                                >
-                                  {k.address}
-                                </p>
-                              </div>
+                    return (
+                      <div
+                        key={stop.id}
+                        draggable
+                        onDragStart={(e) => {
+                          e.dataTransfer.effectAllowed = 'move';
+                          e.dataTransfer.setData('text/plain', String(stop.id));
+                          setDraggedStopId(stop.id);
+                        }}
+                        onDragEnd={() => {
+                          setDraggedStopId(null);
+                          setDragOverStopId(null);
+                        }}
+                        onDragOver={(e) => {
+                          e.preventDefault();
+                          if (dragOverStopId !== stop.id) setDragOverStopId(stop.id);
+                        }}
+                        onDrop={(e) => {
+                          e.preventDefault();
+                          handleDropReorderStop(stop.id);
+                        }}
+                        className={`rounded-2xl p-3.5 sm:p-4 draggable-item cursor-grab active:cursor-grabbing space-y-3 border ${
+                          isDraggingThis ? 'is-dragging' : ''
+                        } ${isDropTargetThis ? 'drop-zone-active' : ''} ${
+                          stop.isDelivered
+                            ? 'bg-[var(--status-success-soft)]/50 border-[var(--status-success)]/30'
+                            : 'surface-elevated border-[var(--border-subtle)] hover:border-[var(--accent-primary)]/50'
+                        }`}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="flex items-start gap-2.5 min-w-0">
+                            <div
+                              className="mt-2 opacity-60 hover:opacity-100 shrink-0 hidden sm:block"
+                              style={{ color: 'var(--text-muted)' }}
+                              title="Drag to reorder stop"
+                            >
+                              <GripVertical className="w-4 h-4" />
                             </div>
 
-                            <div className="flex items-center gap-1 shrink-0">
-                              <button
-                                type="button"
-                                onClick={() => handleMoveStop(idx, -1)}
-                                disabled={idx === 0}
-                                aria-label="Move stop earlier"
-                                className="p-2 rounded-xl surface-card border border-[var(--border-subtle)] hover:border-[var(--accent-primary)] disabled:opacity-30 cursor-pointer"
-                              >
-                                <ArrowUp className="w-3.5 h-3.5" style={{ color: 'var(--text-heading)' }} />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleMoveStop(idx, 1)}
-                                disabled={idx === myStops.length - 1}
-                                aria-label="Move stop later"
-                                className="p-2 rounded-xl surface-card border border-[var(--border-subtle)] hover:border-[var(--accent-primary)] disabled:opacity-30 cursor-pointer"
-                              >
-                                <ArrowDown className="w-3.5 h-3.5" style={{ color: 'var(--text-heading)' }} />
-                              </button>
+                            <div
+                              className="w-8 h-8 rounded-xl flex items-center justify-center font-bold text-xs shrink-0 text-white tabular-nums shadow-sm"
+                              style={{
+                                backgroundColor: stop.isDelivered ? '#10B981' : myColor
+                              }}
+                            >
+                              {stop.isDelivered ? '✓' : `#${stop.sequenceOrder || idx + 1}`}
                             </div>
-                          </div>
 
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <Badge tone="warning">
-                              <Clock className="w-3 h-3" />
-                              By {k.time}
-                            </Badge>
-                            <Badge tone="neutral">
-                              <Package className="w-3 h-3" />
-                              {k.total} units
-                            </Badge>
-                          </div>
-
-                          <div className="pt-2 border-t border-[var(--border-subtle)] flex flex-wrap sm:flex-nowrap items-center gap-2">
-                            <a
-                              href={
-                                k.googleMapsUrl ||
-                                `https://www.google.com/maps/dir/?api=1&destination=${k.latitude},${k.longitude}`
-                              }
-                              target="_blank"
-                              rel="noreferrer"
-                              className="btn-secondary flex-1 min-h-[42px] px-3 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1.5"
-                            >
-                              <Navigation className="w-3.5 h-3.5 text-[var(--accent-primary-vivid)] shrink-0" />
-                              <span>Navigate</span>
-                              <ExternalLink className="w-3 h-3 opacity-60 shrink-0 hidden sm:inline" />
-                            </a>
-
-                            <Button
-                              variant={stop.isDelivered ? 'success' : 'primary'}
-                              size="md"
-                              disabled={busyAssignmentId === stop.id}
-                              loading={busyAssignmentId === stop.id}
-                              onClick={() => handleToggleDelivered(stop)}
-                              className="flex-1 min-h-[42px]"
-                            >
-                              <CheckCircle2 className="w-4 h-4 shrink-0" />
-                              <span>{stop.isDelivered ? 'Delivered ✓' : 'Mark Done'}</span>
-                            </Button>
-
-                            <Button
-                              variant="danger"
-                              size="md"
-                              disabled={busyAssignmentId === stop.id}
-                              onClick={() => handleUnclaimStop(stop.id)}
-                              aria-label={`Release ${k.name} back to pool`}
-                              title="Release stop back to unassigned pool"
-                              className="min-h-[42px] px-3 shrink-0"
-                            >
-                              <RotateCcw className="w-4 h-4" />
-                            </Button>
-                          </div>
-                        </div>
-                      );
-                    })
-                  )}
-                </GlassPanel>
-              )}
-
-              {/* TAB 2: AVAILABLE POOL */}
-              {activeTab === 'pool' && (
-                <GlassPanel
-                  title={`Available Kindergarten Pool (${poolStops.length})`}
-                  subtitle="Claim stops to add them to your optimized route"
-                  bodyClassName="p-3 space-y-2.5"
-                >
-                  {poolStops.length === 0 ? (
-                    <EmptyState
-                      icon={<CheckCircle2 className="w-5 h-5 text-[var(--status-success)]" />}
-                      title="No Matching Unassigned Stops"
-                      description={
-                        searchQuery
-                          ? 'Try clearing your search filter above.'
-                          : 'Every kindergarten for today has been assigned to a driver.'
-                      }
-                    />
-                  ) : (
-                    poolStops.map((stop) => {
-                      const k = stop.kindergarten;
-                      return (
-                        <div
-                          key={stop.id}
-                          draggable
-                          onDragStart={(e) => {
-                            e.dataTransfer.effectAllowed = 'move';
-                            e.dataTransfer.setData('text/plain', String(stop.id));
-                            setDraggedStopId(stop.id);
-                          }}
-                          onDragEnd={() => {
-                            setDraggedStopId(null);
-                            setDragOverRouteTab(false);
-                          }}
-                          className="rounded-2xl surface-elevated border border-[var(--border-subtle)] hover:border-[var(--accent-primary)]/50 p-4 space-y-3 cursor-grab active:cursor-grabbing transition"
-                        >
-                          <div className="flex items-start justify-between gap-3">
                             <div className="min-w-0">
                               <h3
-                                className="font-bold text-sm sm:text-base leading-snug"
+                                className={`font-bold text-sm sm:text-base leading-snug ${
+                                  stop.isDelivered ? 'line-through opacity-60' : ''
+                                }`}
                                 style={{ color: 'var(--text-heading)' }}
                               >
                                 {k.name}
                               </h3>
+
                               {k.contact && (
                                 <a
                                   href={`tel:${k.contact}`}
@@ -1027,53 +797,86 @@ export const DriverDashboard: React.FC = () => {
                                   {k.contact}
                                 </a>
                               )}
-                              <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
-                                {k.address}
+
+                              <p
+                                className="text-xs mt-0.5"
+                                style={{ color: 'var(--text-muted)' }}
+                              >
+                                {k.address || 'Address not listed'}
                               </p>
                             </div>
-                            <Badge tone="warning" className="shrink-0">
-                              By {k.time}
-                            </Badge>
                           </div>
 
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <Badge tone="neutral">
-                              <Package className="w-3 h-3" />
-                              {k.total} units
-                            </Badge>
+                          <div className="flex items-center gap-1 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => handleMoveStop(idx, -1)}
+                              disabled={idx === 0}
+                              aria-label="Move stop earlier"
+                              className="p-2 rounded-xl surface-card border border-[var(--border-subtle)] hover:border-[var(--accent-primary)] disabled:opacity-30 cursor-pointer"
+                            >
+                              <ArrowUp className="w-3.5 h-3.5" style={{ color: 'var(--text-heading)' }} />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleMoveStop(idx, 1)}
+                              disabled={idx === myStops.length - 1}
+                              aria-label="Move stop later"
+                              className="p-2 rounded-xl surface-card border border-[var(--border-subtle)] hover:border-[var(--accent-primary)] disabled:opacity-30 cursor-pointer"
+                            >
+                              <ArrowDown className="w-3.5 h-3.5" style={{ color: 'var(--text-heading)' }} />
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <Badge tone="warning">
+                            <Clock className="w-3 h-3" />
+                            By {stop.deliveryTime || k.time || '—'}
+                          </Badge>
+                          <Badge tone="neutral">
+                            <Package className="w-3 h-3" />
+                            Tot: {stop.total}
+                          </Badge>
+                          {!k.hasCoordinates && <Badge tone="neutral">No coordinates</Badge>}
+                        </div>
+
+                        <div className="pt-2 border-t border-[var(--border-subtle)] flex flex-wrap sm:flex-nowrap items-center gap-2">
+                          {mapsHref && (
                             <a
-                              href={k.googleMapsUrl}
+                              href={mapsHref}
                               target="_blank"
                               rel="noreferrer"
-                              className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--accent-primary-vivid)] hover:underline"
+                              className="btn-secondary flex-1 min-h-[42px] px-3 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1.5"
                             >
-                              <ExternalLink className="w-3.5 h-3.5" />
-                              View on Map
+                              <Navigation className="w-3.5 h-3.5 text-[var(--accent-primary-vivid)] shrink-0" />
+                              <span>Navigate</span>
+                              <ExternalLink className="w-3 h-3 opacity-60 shrink-0 hidden sm:inline" />
                             </a>
-                          </div>
+                          )}
 
                           <Button
-                            variant="primary"
-                            size="lg"
-                            fullWidth
+                            variant={stop.isDelivered ? 'success' : 'primary'}
+                            size="md"
                             disabled={busyAssignmentId === stop.id}
                             loading={busyAssignmentId === stop.id}
-                            onClick={() => handleClaimStop(stop.id)}
+                            onClick={() => handleToggleDelivered(stop)}
+                            className="flex-1 min-h-[42px]"
                           >
-                            <PlusCircle className="w-4 h-4" />
-                            <span>Claim Stop for My Route</span>
+                            <CheckCircle2 className="w-4 h-4 shrink-0" />
+                            <span>{stop.isDelivered ? 'Delivered ✓' : 'Mark Done'}</span>
                           </Button>
                         </div>
-                      );
-                    })
-                  )}
-                </GlassPanel>
-              )}
+                      </div>
+                    );
+                  })
+                )}
+              </GlassPanel>
             </div>
           </div>
         )}
 
-        {/* TAB 3: CARS FLEET (TAKE / DROP ONLY) */}
+        {/* TAB 2: CARS FLEET */}
         {activeTab === 'cars' && (
           <GlassPanel
             title={`Fleet Vehicles (${cars.length})`}
@@ -1177,48 +980,21 @@ export const DriverDashboard: React.FC = () => {
         )}
       </main>
 
-      {/* Mobile Native-Feel Floating Apple Liquid Glass Bottom Navigation Dock (< lg) */}
+      {/* Mobile Floating Bottom Navigation Dock (< lg) */}
       <nav
         aria-label="Driver navigation"
         className="lg:hidden fixed bottom-0 inset-x-0 z-40 px-3 pt-2 pb-safe pointer-events-none"
       >
-        <div className="max-w-md mx-auto glass-floating-strong rounded-2xl p-1.5 grid grid-cols-3 gap-1 pointer-events-auto shadow-2xl">
+        <div className="max-w-md mx-auto glass-floating-strong rounded-2xl p-1.5 grid grid-cols-2 gap-1 pointer-events-auto shadow-2xl">
           {navItems.map((item) => {
             const Icon = item.icon;
             const isActive = activeTab === item.id;
-            const isRouteDrop = item.id === 'route' && dragOverRouteTab;
             return (
               <button
                 key={item.id}
                 type="button"
                 onClick={() => setActiveTab(item.id)}
-                onDragOver={
-                  item.id === 'route'
-                    ? (e) => {
-                        e.preventDefault();
-                        setDragOverRouteTab(true);
-                      }
-                    : undefined
-                }
-                onDragLeave={
-                  item.id === 'route' ? () => setDragOverRouteTab(false) : undefined
-                }
-                onDrop={
-                  item.id === 'route'
-                    ? async (e) => {
-                        e.preventDefault();
-                        setDragOverRouteTab(false);
-                        if (draggedStopId !== null) {
-                          await handleClaimStop(draggedStopId);
-                          setDraggedStopId(null);
-                          setActiveTab('route');
-                        }
-                      }
-                    : undefined
-                }
                 className={`min-h-[48px] flex flex-col items-center justify-center gap-0.5 px-1 py-1.5 rounded-xl text-[11px] font-semibold transition cursor-pointer tabular-nums ${
-                  isRouteDrop ? 'drop-zone-active scale-105' : ''
-                } ${
                   isActive
                     ? 'btn-primary'
                     : 'text-[var(--text-body-color)] hover:bg-[var(--surface-hover)]'

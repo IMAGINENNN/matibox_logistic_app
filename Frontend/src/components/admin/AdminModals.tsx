@@ -188,7 +188,7 @@ export const AdminModals: React.FC<AdminModalsProps> = ({
               <input
                 type="number"
                 required
-                min={1}
+                min={0}
                 value={kgForm.total}
                 onChange={(e) => setKgForm({ ...kgForm, total: Number(e.target.value) })}
                 className="input-field w-full px-3 py-2.5 rounded-xl text-sm font-medium min-h-[42px] tabular-nums"
@@ -202,14 +202,19 @@ export const AdminModals: React.FC<AdminModalsProps> = ({
                 className="block text-xs font-semibold mb-1.5"
                 style={{ color: 'var(--text-body-color)' }}
               >
-                Latitude
+                Latitude (optional)
               </label>
               <input
                 type="number"
                 step="any"
-                required
-                value={kgForm.latitude}
-                onChange={(e) => setKgForm({ ...kgForm, latitude: Number(e.target.value) })}
+                value={kgForm.latitude ?? ''}
+                placeholder="Leave blank if unknown"
+                onChange={(e) =>
+                  setKgForm({
+                    ...kgForm,
+                    latitude: e.target.value === '' ? null : Number(e.target.value)
+                  })
+                }
                 className="input-field w-full px-3 py-2.5 rounded-xl text-sm font-medium min-h-[42px] tabular-nums"
               />
             </div>
@@ -218,14 +223,19 @@ export const AdminModals: React.FC<AdminModalsProps> = ({
                 className="block text-xs font-semibold mb-1.5"
                 style={{ color: 'var(--text-body-color)' }}
               >
-                Longitude
+                Longitude (optional)
               </label>
               <input
                 type="number"
                 step="any"
-                required
-                value={kgForm.longitude}
-                onChange={(e) => setKgForm({ ...kgForm, longitude: Number(e.target.value) })}
+                value={kgForm.longitude ?? ''}
+                placeholder="Leave blank if unknown"
+                onChange={(e) =>
+                  setKgForm({
+                    ...kgForm,
+                    longitude: e.target.value === '' ? null : Number(e.target.value)
+                  })
+                }
                 className="input-field w-full px-3 py-2.5 rounded-xl text-sm font-medium min-h-[42px] tabular-nums"
               />
             </div>

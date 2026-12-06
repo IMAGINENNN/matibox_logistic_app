@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { MapContainer, TileLayer, Marker, Popup, Polyline, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import { DeliveryAssignment, Driver } from '../types';
+import { buildMapsHref } from '../utils/date';
 import {
   ExternalLink,
   CheckCircle2,
@@ -12,7 +13,9 @@ import {
   Truck,
   Radio,
   LocateFixed,
-  Layers
+  Layers,
+  Route as RouteIcon,
+  AlertTriangle
 } from 'lucide-react';
 
 // Matibox Central Dispatch Hub coordinates — Maridalsveien 300, 0872 Oslo
@@ -23,21 +26,26 @@ const FALLBACK_COLORS = ['#276EF1', '#A855F7', '#EC4899', '#06B6D4', '#F97316', 
 function createPinIcon(assignment: DeliveryAssignment, driverColor?: string | null) {
   const resolvedDriverColor = driverColor || assignment.driverColor || '#276EF1';
 
-  let bgStyle = '#F59E0B';
-  let ringColor = '#92400E';
-  let textColor = '#111827';
-  let label = '•';
+  let bgStyle = '#EF4444'; // No route (prominent alert)
+  let ringColor = '#991B1B';
+  let textColor = '#FFFFFF';
+  let label = '!';
 
   if (assignment.isDelivered) {
     bgStyle = '#10B981';
     ringColor = assignment.driverId ? resolvedDriverColor : '#065F46';
     textColor = '#FFFFFF';
     label = '✓';
-  } else if (assignment.driverId) {
+  } else if (assignment.assignmentStatus === 'Assigned' && assignment.driverId) {
     bgStyle = resolvedDriverColor;
     ringColor = resolvedDriverColor;
     textColor = '#FFFFFF';
     label = assignment.sequenceOrder > 0 ? String(assignment.sequenceOrder) : '•';
+  } else if (assignment.assignmentStatus === 'RouteWithoutDriver') {
+    bgStyle = '#6366F1';
+    ringColor = '#312E81';
+    textColor = '#FFFFFF';
+    label = 'R';
   }
 
   const html = `
@@ -154,7 +162,6 @@ const kitchenIcon = L.divIcon({
   popupAnchor: [0, -19]
 });
 
-/** Helper component to fit map bounds on explicit user trigger */
 const MapFitController: React.FC<{
   fitSignal: number;
   points: [number, number][];
@@ -177,8 +184,6 @@ const MapFitController: React.FC<{
 interface LogisticsMapProps {
   assignments: DeliveryAssignment[];
   drivers?: Driver[];
-  onAssignDriver?: (assignmentId: number, driverId: string | null) => void;
-  onClaim?: (id: number) => void;
   onToggleDelivered?: (assignment: DeliveryAssignment) => void;
   heightClass?: string;
 }
@@ -186,8 +191,6 @@ interface LogisticsMapProps {
 export const LogisticsMap: React.FC<LogisticsMapProps> = ({
   assignments,
   drivers = [],
-  onAssignDriver,
-  onClaim,
   onToggleDelivered,
   heightClass = 'h-[480px] sm:h-[540px]'
 }) => {
@@ -201,8 +204,16 @@ export const LogisticsMap: React.FC<LogisticsMapProps> = ({
     return FALLBACK_COLORS[fallbackIdx % FALLBACK_COLORS.length];
   };
 
+  // Only plot stops that have real coordinates (never invent coordinates)
+  const mappableAssignments = assignments.filter(
+    (a) =>
+      typeof a.kindergarten.latitude === 'number' &&
+      typeof a.kindergarten.longitude === 'number'
+  );
+  const unmappedCount = assignments.length - mappableAssignments.length;
+
   const driverIds = Array.from(
-    new Set(assignments.filter((a) => a.driverId).map((a) => a.driverId as string))
+    new Set(mappableAssignments.filter((a) => a.driverId).map((a) => a.driverId as string))
   );
 
   const onlineDriversWithGps = drivers.filter(
@@ -213,7 +224,10 @@ export const LogisticsMap: React.FC<LogisticsMapProps> = ({
   );
 
   const allPoints: [number, number][] = [
-    ...assignments.map((a): [number, number] => [a.kindergarten.latitude, a.kindergarten.longitude]),
+    ...mappableAssignments.map((a): [number, number] => [
+      a.kindergarten.latitude as number,
+      a.kindergarten.longitude as number
+    ]),
     ...onlineDriversWithGps.map((d): [number, number] => [
       d.lastLatitude as number,
       d.lastLongitude as number
@@ -239,7 +253,7 @@ export const LogisticsMap: React.FC<LogisticsMapProps> = ({
         <TileLayer attribution={tileAttribution} url={tileUrl} />
         <MapFitController fitSignal={fitSignal} points={allPoints} />
 
-        {/* Central Dispatch Hub Marker — Maridalsveien 300 */}
+        {/* Central Dispatch Hub Marker */}
         <Marker position={OSLO_KITCHEN} icon={kitchenIcon}>
           <Popup>
             <div className="p-1 space-y-1">
@@ -254,7 +268,7 @@ export const LogisticsMap: React.FC<LogisticsMapProps> = ({
 
         {/* Driver Route Polylines */}
         {driverIds.map((dId, idx) => {
-          const orderedStops = assignments
+          const orderedStops = mappableAssignments
             .filter((a) => a.driverId === dId)
             .sort((a, b) => a.sequenceOrder - b.sequenceOrder);
 
@@ -271,8 +285,8 @@ export const LogisticsMap: React.FC<LogisticsMapProps> = ({
           const positions: [number, number][] = [
             startPoint,
             ...orderedStops.map((s): [number, number] => [
-              s.kindergarten.latitude,
-              s.kindergarten.longitude
+              s.kindergarten.latitude as number,
+              s.kindergarten.longitude as number
             ])
           ];
 
@@ -354,15 +368,16 @@ export const LogisticsMap: React.FC<LogisticsMapProps> = ({
         })}
 
         {/* Kindergarten Delivery Markers */}
-        {assignments.map((a) => {
+        {mappableAssignments.map((a) => {
           const k = a.kindergarten;
           const assignedDriver = drivers.find((d) => d.id === a.driverId);
           const pinColor = assignedDriver?.color || a.driverColor || '#276EF1';
+          const mapsHref = buildMapsHref(k);
 
           return (
             <Marker
               key={a.id}
-              position={[k.latitude, k.longitude]}
+              position={[k.latitude as number, k.longitude as number]}
               icon={createPinIcon(a, pinColor)}
             >
               <Popup>
@@ -394,70 +409,65 @@ export const LogisticsMap: React.FC<LogisticsMapProps> = ({
                   <div className="flex flex-wrap gap-1.5 text-xs tabular-nums">
                     <span className="inline-flex items-center gap-1 bg-amber-50 text-amber-900 border border-amber-200 px-2 py-0.5 rounded-lg font-semibold">
                       <Clock className="w-3 h-3 text-amber-600" />
-                      By {k.time}
+                      By {a.deliveryTime || k.time || '—'}
                     </span>
                     <span className="inline-flex items-center gap-1 bg-slate-100 text-slate-800 px-2 py-0.5 rounded-lg font-semibold">
                       <Package className="w-3 h-3 text-blue-600" />
-                      {k.total} units
+                      Tot: {a.total}
                     </span>
                   </div>
 
                   <div className="pt-1.5 border-t border-slate-200 text-xs space-y-1">
-                    {onAssignDriver && drivers.length > 0 ? (
-                      <div>
-                        <label className="flex items-center gap-1 text-[11px] font-semibold text-slate-500 mb-1">
-                          <Truck className="w-3 h-3 text-blue-600" />
-                          Assigned Driver
-                        </label>
-                        <select
-                          value={a.driverId || ''}
-                          onChange={(e) => onAssignDriver(a.id, e.target.value || null)}
-                          className="w-full text-xs font-semibold bg-white border border-slate-300 rounded-xl px-2.5 py-1.5 text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600 cursor-pointer"
-                        >
-                          <option value="">Unassigned Pool</option>
-                          {drivers.map((d) => (
-                            <option key={d.id} value={d.id}>
-                              {d.name} {d.car ? `(${d.car})` : ''}
-                            </option>
-                          ))}
-                        </select>
+                    {a.assignmentStatus === 'NoRoute' && (
+                      <div className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-red-50 text-red-700 border border-red-200 font-bold">
+                        <AlertTriangle className="w-3.5 h-3.5" />
+                        Not assigned to a route
                       </div>
-                    ) : a.driverName ? (
-                      <span className="inline-flex items-center gap-1.5 font-semibold text-slate-900">
-                        <span
-                          className="w-2.5 h-2.5 rounded-full inline-block"
-                          style={{ backgroundColor: pinColor }}
-                        />
-                        <User className="w-3.5 h-3.5" />
-                        {a.driverName}
-                      </span>
-                    ) : (
-                      <span className="font-semibold text-amber-700">Unassigned Pool</span>
+                    )}
+
+                    {a.assignmentStatus === 'RouteWithoutDriver' && (
+                      <div className="space-y-1">
+                        <div className="inline-flex items-center gap-1 font-semibold text-indigo-800">
+                          <RouteIcon className="w-3.5 h-3.5" />
+                          Route: {a.routeName}
+                        </div>
+                        <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-indigo-50 text-indigo-800 border border-indigo-200 font-semibold">
+                          Route has no driver for {a.deliveryDate}
+                        </div>
+                      </div>
+                    )}
+
+                    {a.assignmentStatus === 'Assigned' && (
+                      <div className="space-y-1">
+                        {a.routeName && (
+                          <div className="inline-flex items-center gap-1 font-semibold text-slate-700">
+                            <RouteIcon className="w-3.5 h-3.5 text-blue-600" />
+                            Route: {a.routeName}
+                          </div>
+                        )}
+                        <div className="flex items-center gap-1.5 font-semibold text-slate-900">
+                          <span
+                            className="w-2.5 h-2.5 rounded-full inline-block"
+                            style={{ backgroundColor: pinColor }}
+                          />
+                          <User className="w-3.5 h-3.5" />
+                          {a.driverName}
+                        </div>
+                      </div>
                     )}
                   </div>
 
                   <div className="flex items-center gap-2 pt-1">
-                    <a
-                      href={
-                        k.googleMapsUrl ||
-                        `https://www.google.com/maps/dir/?api=1&destination=${k.latitude},${k.longitude}`
-                      }
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 transition"
-                    >
-                      <ExternalLink className="w-3.5 h-3.5" />
-                      Maps
-                    </a>
-
-                    {!a.driverId && onClaim && (
-                      <button
-                        type="button"
-                        onClick={() => onClaim(a.id)}
-                        className="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold cursor-pointer transition"
+                    {mapsHref && (
+                      <a
+                        href={mapsHref}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 transition"
                       >
-                        Claim Stop
-                      </button>
+                        <ExternalLink className="w-3.5 h-3.5" />
+                        Maps
+                      </a>
                     )}
 
                     {a.driverId && onToggleDelivered && (
@@ -482,7 +492,18 @@ export const LogisticsMap: React.FC<LogisticsMapProps> = ({
         })}
       </MapContainer>
 
-      {/* Top-Right Floating Liquid Glass Map Controls (Fit Bounds & Tile Style) */}
+      {/* Top-Left Notice for stops without coordinates */}
+      {unmappedCount > 0 && (
+        <div
+          className="absolute top-3 left-14 z-[400] glass-floating-strong px-2.5 py-1.5 rounded-xl text-[11px] font-semibold inline-flex items-center gap-1.5"
+          style={{ color: 'var(--status-warning)' }}
+        >
+          <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+          <span>{unmappedCount} stop(s) without coordinates (shown in list)</span>
+        </div>
+      )}
+
+      {/* Top-Right Floating Map Controls */}
       <div className="absolute top-3 right-3 z-[400] flex items-center gap-1.5">
         <button
           type="button"
@@ -507,11 +528,15 @@ export const LogisticsMap: React.FC<LogisticsMapProps> = ({
         </button>
       </div>
 
-      {/* Bottom Floating Liquid Glass Legend */}
+      {/* Bottom Floating Legend */}
       <div className="absolute bottom-3 left-3 z-[400] glass-floating-strong px-3 py-1.5 rounded-xl flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-semibold select-none max-w-[calc(100%-24px)]">
         <span className="inline-flex items-center gap-1.5" style={{ color: 'var(--text-heading)' }}>
-          <span className="w-2.5 h-2.5 rounded-full bg-amber-500 border border-white/60 inline-block" />
-          Pool
+          <span className="w-2.5 h-2.5 rounded-full bg-red-500 border border-white/60 inline-block" />
+          No Route
+        </span>
+        <span className="inline-flex items-center gap-1.5" style={{ color: 'var(--text-heading)' }}>
+          <span className="w-2.5 h-2.5 rounded-full bg-indigo-500 border border-white/60 inline-block" />
+          Route (No Driver)
         </span>
         {drivers.map((drv) => (
           <span

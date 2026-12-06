@@ -1,6 +1,7 @@
 import React from 'react';
 import {
   Calendar,
+  FileUp,
   LogOut,
   Moon,
   Radio,
@@ -21,6 +22,7 @@ interface AdminHeaderProps {
   setSearchQuery: (q: string) => void;
   selectedDate: string;
   setSelectedDate: (d: string) => void;
+  onOpenPdfImport: () => void;
   onOpenRefreshConfirm: () => void;
   onLogout: () => void;
 }
@@ -34,6 +36,7 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
   setSearchQuery,
   selectedDate,
   setSelectedDate,
+  onOpenPdfImport,
   onOpenRefreshConfirm,
   onLogout
 }) => {
@@ -146,9 +149,19 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
 
             <button
               type="button"
+              onClick={onOpenPdfImport}
+              title="Upload delivery PDF"
+              className="btn-primary inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold cursor-pointer min-h-[38px]"
+            >
+              <FileUp className="w-3.5 h-3.5" />
+              <span className="hidden xs:inline">Upload PDF</span>
+            </button>
+
+            <button
+              type="button"
               onClick={onOpenRefreshConfirm}
-              title="Reset today's assignments"
-              aria-label="Reset today's assignments"
+              title="Reset daily route assignments & checkmarks"
+              aria-label="Reset daily assignments"
               className="p-2.5 rounded-xl surface-elevated border border-[var(--border-strong)] hover:bg-[var(--surface-hover)] transition cursor-pointer min-h-[38px]"
               style={{ color: 'var(--text-heading)' }}
             >
@@ -184,8 +197,17 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
 
           <button
             type="button"
+            onClick={onOpenPdfImport}
+            className="btn-primary inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[38px] rounded-xl text-xs font-semibold cursor-pointer"
+          >
+            <FileUp className="w-3.5 h-3.5" />
+            <span>Upload delivery PDF</span>
+          </button>
+
+          <button
+            type="button"
             onClick={onOpenRefreshConfirm}
-            title="Restore all assignments for today to default (Unassigned)"
+            title="Reset daily route assignments & delivery checkmarks for selected date"
             className="btn-secondary inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[38px] rounded-xl text-xs font-semibold cursor-pointer"
           >
             <RefreshCw className="w-3.5 h-3.5 text-[var(--accent-primary-vivid)]" />
