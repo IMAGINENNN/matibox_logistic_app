@@ -75,6 +75,8 @@ builder.Services.AddAuthorization();
 
 // 4. Application Services, Controllers, OpenAPI & SignalR
 builder.Services.AddScoped<RouteOptimizerService>();
+builder.Services.AddSingleton<KitchenPdfParserService>();
+builder.Services.AddScoped<DeliveryImportService>();
 builder.Services.AddControllers();
 builder.Services.AddOpenApi();
 builder.Services.AddSignalR();
