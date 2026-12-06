@@ -27,7 +27,7 @@ public class RouteOptimizerService
 
         // Group by 30-minute time window buckets (e.g. 08:00-08:29, 08:30-08:59, etc.)
         var buckets = driverStops
-            .GroupBy(s => ParseMinutesFromMidnight(s.Kindergarten?.Time) / 30)
+            .GroupBy(s => ParseMinutesFromMidnight(s.DeliveryTime ?? s.Kindergarten?.Time) / 30)
             .OrderBy(g => g.Key)
             .ToList();
 
@@ -39,24 +39,35 @@ public class RouteOptimizerService
 
             while (remainingInBucket.Count > 0)
             {
-                // Pick the stop with the earliest exact deadline within the bucket, breaking ties (or close times) by Haversine distance
+                // Pick the stop with the earliest exact deadline within the bucket, breaking ties (or close times) by Haversine distance.
+                // Stops without coordinates are placed after geocoded stops in the same time bucket, sorted by exact time then name.
                 var nextStop = remainingInBucket
-                    .OrderBy(s =>
+                    .OrderBy(s => s.Kindergarten.Latitude.HasValue && s.Kindergarten.Longitude.HasValue ? 0 : 1)
+                    .ThenBy(s =>
                     {
+                        var effectiveTime = s.DeliveryTime ?? s.Kindergarten.Time;
+                        int mins = ParseMinutesFromMidnight(effectiveTime);
+                        if (!s.Kindergarten.Latitude.HasValue || !s.Kindergarten.Longitude.HasValue)
+                        {
+                            return (double)mins;
+                        }
+
                         double distKm = CalculateHaversineDistanceKm(
                             currentLat,
                             currentLng,
-                            s.Kindergarten.Latitude,
-                            s.Kindergarten.Longitude);
-                        // Combine deadline urgency inside the 30-min window with distance in km
-                        int mins = ParseMinutesFromMidnight(s.Kindergarten.Time);
+                            s.Kindergarten.Latitude.Value,
+                            s.Kindergarten.Longitude.Value);
                         return distKm + (mins % 30) * 0.08;
                     })
+                    .ThenBy(s => s.Kindergarten.Name)
                     .First();
 
                 nextStop.SequenceOrder = sequence++;
-                currentLat = nextStop.Kindergarten.Latitude;
-                currentLng = nextStop.Kindergarten.Longitude;
+                if (nextStop.Kindergarten.Latitude.HasValue && nextStop.Kindergarten.Longitude.HasValue)
+                {
+                    currentLat = nextStop.Kindergarten.Latitude.Value;
+                    currentLng = nextStop.Kindergarten.Longitude.Value;
+                }
                 remainingInBucket.Remove(nextStop);
             }
         }

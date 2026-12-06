@@ -28,65 +28,45 @@ public class KindergartensController : ControllerBase
     public async Task<ActionResult<List<KindergartenDto>>> GetAll()
     {
         var list = await _db.Kindergartens
-            .OrderBy(k => k.Time)
-            .ThenBy(k => k.Name)
-            .Select(k => new KindergartenDto(
-                k.Id,
-                k.Name,
-                k.Address,
-                k.Contact,
-                k.Time,
-                k.Total,
-                k.Latitude,
-                k.Longitude,
-                k.GoogleMapsUrl
-            ))
+            .Include(k => k.Route)
+            .OrderBy(k => k.Name)
             .ToListAsync();
 
-        return Ok(list);
+        return Ok(list.Select(ToDto).ToList());
     }
 
     [Authorize(Roles = "Admin,Dispatcher")]
     [HttpPost]
     public async Task<ActionResult<KindergartenDto>> Create([FromBody] SaveKindergartenRequest request)
     {
+        var name = request.Name.Trim();
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            return BadRequest(new { message = "Kindergarten name is required." });
+        }
+
         var mapsUrl = string.IsNullOrWhiteSpace(request.GoogleMapsUrl)
-            ? BuildGoogleMapsUrl(request.Latitude, request.Longitude)
+            ? BuildGoogleMapsUrl(request.Latitude, request.Longitude, request.Address)
             : request.GoogleMapsUrl.Trim();
 
         var kindergarten = new Kindergarten
         {
-            Name = request.Name.Trim(),
-            Address = request.Address.Trim(),
-            Contact = request.Contact.Trim(),
-            Time = request.Time.Trim(),
+            Name = name,
+            Address = (request.Address ?? string.Empty).Trim(),
+            Contact = (request.Contact ?? string.Empty).Trim(),
+            Time = (request.Time ?? string.Empty).Trim(),
             Total = request.Total,
             Latitude = request.Latitude,
             Longitude = request.Longitude,
-            GoogleMapsUrl = mapsUrl
+            GoogleMapsUrl = mapsUrl,
+            RouteId = null
         };
 
         _db.Kindergartens.Add(kindergarten);
         await _db.SaveChangesAsync();
 
-        // Automatically create today's delivery assignment so it shows up in the live pool immediately
-        var today = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(1));
-        var existsToday = await _db.DeliveryAssignments
-            .AnyAsync(d => d.KindergartenId == kindergarten.Id && d.DeliveryDate == today);
-
-        if (!existsToday)
-        {
-            _db.DeliveryAssignments.Add(new DeliveryAssignment
-            {
-                KindergartenId = kindergarten.Id,
-                DriverId = null,
-                DeliveryDate = today,
-                SequenceOrder = 0,
-                IsDelivered = false
-            });
-            await _db.SaveChangesAsync();
-        }
-
+        // Creating a kindergarten only adds it to the permanent directory.
+        // Daily deliveries are scheduled explicitly via PDF import.
         await _hub.Clients.All.SendAsync("LogisticsChanged", new { type = "KindergartenCreated", id = kindergarten.Id });
 
         return CreatedAtAction(nameof(GetAll), new { id = kindergarten.Id }, ToDto(kindergarten));
@@ -96,19 +76,27 @@ public class KindergartensController : ControllerBase
     [HttpPut("{id:int}")]
     public async Task<ActionResult<KindergartenDto>> Update(int id, [FromBody] SaveKindergartenRequest request)
     {
-        var kindergarten = await _db.Kindergartens.FindAsync(id);
+        var kindergarten = await _db.Kindergartens
+            .Include(k => k.Route)
+            .FirstOrDefaultAsync(k => k.Id == id);
         if (kindergarten == null)
             return NotFound();
 
-        kindergarten.Name = request.Name.Trim();
-        kindergarten.Address = request.Address.Trim();
-        kindergarten.Contact = request.Contact.Trim();
-        kindergarten.Time = request.Time.Trim();
+        var name = request.Name.Trim();
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            return BadRequest(new { message = "Kindergarten name is required." });
+        }
+
+        kindergarten.Name = name;
+        kindergarten.Address = (request.Address ?? string.Empty).Trim();
+        kindergarten.Contact = (request.Contact ?? string.Empty).Trim();
+        kindergarten.Time = (request.Time ?? string.Empty).Trim();
         kindergarten.Total = request.Total;
         kindergarten.Latitude = request.Latitude;
         kindergarten.Longitude = request.Longitude;
         kindergarten.GoogleMapsUrl = string.IsNullOrWhiteSpace(request.GoogleMapsUrl)
-            ? BuildGoogleMapsUrl(request.Latitude, request.Longitude)
+            ? BuildGoogleMapsUrl(request.Latitude, request.Longitude, kindergarten.Address)
             : request.GoogleMapsUrl.Trim();
 
         await _db.SaveChangesAsync();
@@ -132,22 +120,41 @@ public class KindergartensController : ControllerBase
         return NoContent();
     }
 
-    private static string BuildGoogleMapsUrl(double lat, double lng)
+    private static string BuildGoogleMapsUrl(double? lat, double? lng, string? address)
     {
-        var latStr = lat.ToString(CultureInfo.InvariantCulture);
-        var lngStr = lng.ToString(CultureInfo.InvariantCulture);
-        return $"https://www.google.com/maps/dir/?api=1&destination={latStr},{lngStr}";
+        if (lat.HasValue && lng.HasValue)
+        {
+            var latStr = lat.Value.ToString(CultureInfo.InvariantCulture);
+            var lngStr = lng.Value.ToString(CultureInfo.InvariantCulture);
+            return $"https://www.google.com/maps/dir/?api=1&destination={latStr},{lngStr}";
+        }
+
+        if (!string.IsNullOrWhiteSpace(address))
+        {
+            return $"https://www.google.com/maps/search/?api=1&query={Uri.EscapeDataString(address.Trim())}";
+        }
+
+        return string.Empty;
     }
 
-    private static KindergartenDto ToDto(Kindergarten k) => new(
-        k.Id,
-        k.Name,
-        k.Address,
-        k.Contact,
-        k.Time,
-        k.Total,
-        k.Latitude,
-        k.Longitude,
-        k.GoogleMapsUrl
-    );
+    public static KindergartenDto ToDto(Kindergarten k)
+    {
+        var hasCoordinates = k.Latitude.HasValue && k.Longitude.HasValue;
+        var isIncomplete = string.IsNullOrWhiteSpace(k.Address) || string.IsNullOrWhiteSpace(k.Time);
+        return new KindergartenDto(
+            k.Id,
+            k.Name,
+            k.Address,
+            k.Contact,
+            k.Time,
+            k.Total,
+            k.Latitude,
+            k.Longitude,
+            k.GoogleMapsUrl,
+            k.RouteId,
+            k.Route?.Name,
+            hasCoordinates,
+            isIncomplete
+        );
+    }
 }

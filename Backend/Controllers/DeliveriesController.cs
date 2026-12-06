@@ -36,8 +36,7 @@ public class DeliveriesController : ControllerBase
     [HttpGet]
     public async Task<ActionResult<List<DeliveryAssignmentDto>>> GetByDate([FromQuery] string? date)
     {
-        var targetDate = ParseDateOrToday(date);
-        await EnsureDailyAssignmentsExistAsync(targetDate);
+        var targetDate = OsloTime.ParseOrToday(date);
 
         var items = await LoadAssignmentsForDateAsync(targetDate);
         return Ok(items);
@@ -299,8 +298,7 @@ public class DeliveriesController : ControllerBase
     [HttpPost("reset")]
     public async Task<ActionResult<List<DeliveryAssignmentDto>>> ResetDateAssignments([FromQuery] string? date)
     {
-        var targetDate = ParseDateOrToday(date);
-        await EnsureDailyAssignmentsExistAsync(targetDate);
+        var targetDate = OsloTime.ParseOrToday(date);
 
         var assignments = await _db.DeliveryAssignments
             .Where(d => d.DeliveryDate == targetDate)
@@ -412,44 +410,37 @@ public class DeliveriesController : ControllerBase
 
     private async Task<List<DeliveryAssignmentDto>> LoadAssignmentsForDateAsync(DateOnly date)
     {
-        return await _db.DeliveryAssignments
+        var items = await _db.DeliveryAssignments
             .Include(d => d.Kindergarten)
+                .ThenInclude(k => k.Route)
             .Include(d => d.Driver)
             .Where(d => d.DeliveryDate == date)
             .OrderBy(d => d.DriverId == null ? 1 : 0)
             .ThenBy(d => d.Driver != null ? d.Driver.Name : string.Empty)
             .ThenBy(d => d.SequenceOrder)
-            .ThenBy(d => d.Kindergarten.Time)
-            .Select(d => new DeliveryAssignmentDto(
-                d.Id,
-                d.KindergartenId,
-                new KindergartenDto(
-                    d.Kindergarten.Id,
-                    d.Kindergarten.Name,
-                    d.Kindergarten.Address,
-                    d.Kindergarten.Contact,
-                    d.Kindergarten.Time,
-                    d.Kindergarten.Total,
-                    d.Kindergarten.Latitude,
-                    d.Kindergarten.Longitude,
-                    d.Kindergarten.GoogleMapsUrl
-                ),
-                d.DriverId,
-                d.Driver != null ? d.Driver.Name : null,
-                d.Driver != null ? d.Driver.Car : null,
-                d.Driver != null ? (d.Driver.Color ?? "#276EF1") : null,
-                d.DeliveryDate.ToString("yyyy-MM-dd"),
-                d.SequenceOrder,
-                d.IsDelivered,
-                d.DeliveredAt
-            ))
+            .ThenBy(d => d.DeliveryTime ?? d.Kindergarten.Time)
             .ToListAsync();
+
+        return items.Select(d => new DeliveryAssignmentDto(
+            d.Id,
+            d.KindergartenId,
+            KindergartensController.ToDto(d.Kindergarten),
+            d.DriverId,
+            d.Driver?.Name,
+            d.Driver?.Car,
+            d.Driver != null ? (d.Driver.Color ?? "#276EF1") : null,
+            d.DeliveryDate.ToString("yyyy-MM-dd"),
+            d.SequenceOrder,
+            d.IsDelivered,
+            d.DeliveredAt
+        )).ToList();
     }
 
     private async Task<DeliveryAssignmentDto?> GetSingleDtoAsync(int id)
     {
         var d = await _db.DeliveryAssignments
             .Include(x => x.Kindergarten)
+                .ThenInclude(k => k.Route)
             .Include(x => x.Driver)
             .FirstOrDefaultAsync(x => x.Id == id);
 
@@ -459,17 +450,7 @@ public class DeliveriesController : ControllerBase
         return new DeliveryAssignmentDto(
             d.Id,
             d.KindergartenId,
-            new KindergartenDto(
-                d.Kindergarten.Id,
-                d.Kindergarten.Name,
-                d.Kindergarten.Address,
-                d.Kindergarten.Contact,
-                d.Kindergarten.Time,
-                d.Kindergarten.Total,
-                d.Kindergarten.Latitude,
-                d.Kindergarten.Longitude,
-                d.Kindergarten.GoogleMapsUrl
-            ),
+            KindergartensController.ToDto(d.Kindergarten),
             d.DriverId,
             d.Driver?.Name,
             d.Driver?.Car,
@@ -481,12 +462,5 @@ public class DeliveriesController : ControllerBase
         );
     }
 
-    private static DateOnly ParseDateOrToday(string? dateStr)
-    {
-        if (!string.IsNullOrWhiteSpace(dateStr) && DateOnly.TryParse(dateStr, out var parsed))
-        {
-            return parsed;
-        }
-        return DateOnly.FromDateTime(DateTime.UtcNow.AddHours(1));
-    }
+    private static DateOnly ParseDateOrToday(string? dateStr) => OsloTime.ParseOrToday(dateStr);
 }

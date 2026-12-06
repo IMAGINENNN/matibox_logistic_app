@@ -7,9 +7,13 @@ public record KindergartenDto(
     string Contact,
     string Time,
     int Total,
-    double Latitude,
-    double Longitude,
-    string GoogleMapsUrl
+    double? Latitude,
+    double? Longitude,
+    string GoogleMapsUrl,
+    int? RouteId = null,
+    string? RouteName = null,
+    bool HasCoordinates = false,
+    bool IsIncomplete = false
 );
 
 public record SaveKindergartenRequest(
@@ -18,7 +22,7 @@ public record SaveKindergartenRequest(
     string Contact,
     string Time,
     int Total,
-    double Latitude,
-    double Longitude,
+    double? Latitude,
+    double? Longitude,
     string? GoogleMapsUrl
 );

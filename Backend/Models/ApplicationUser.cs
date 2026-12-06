@@ -22,6 +22,7 @@ public class ApplicationUser : IdentityUser
     public bool IsOnline { get; set; }
 
     public ICollection<DeliveryAssignment> DeliveryAssignments { get; set; } = new List<DeliveryAssignment>();
+    public ICollection<DailyRouteAssignment> DailyRouteAssignments { get; set; } = new List<DailyRouteAssignment>();
     public ICollection<Car> Cars { get; set; } = new List<Car>();
     public ICollection<CarAssignment> CarAssignments { get; set; } = new List<CarAssignment>();
 }

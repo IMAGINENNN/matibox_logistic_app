@@ -221,8 +221,9 @@ public static class DbInitializer
                 var match = existingKindergartens.FirstOrDefault(k => k.Name == canonical.Name);
                 if (match != null)
                 {
-                    if (Math.Abs(match.Latitude - canonical.Latitude) > 0.000001 ||
-                        Math.Abs(match.Longitude - canonical.Longitude) > 0.000001 ||
+                    if (match.Latitude == null || match.Longitude == null ||
+                        Math.Abs(match.Latitude.Value - canonical.Latitude!.Value) > 0.000001 ||
+                        Math.Abs(match.Longitude.Value - canonical.Longitude!.Value) > 0.000001 ||
                         match.GoogleMapsUrl != canonical.GoogleMapsUrl)
                     {
                         match.Latitude = canonical.Latitude;
@@ -239,37 +240,8 @@ public static class DbInitializer
             }
         }
 
-        // 7. Ensure Today's Delivery Assignments Exist for All Kindergartens
-        var today = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(1));
-        var existingKindergartenIdsToday = await db.DeliveryAssignments
-            .Where(d => d.DeliveryDate == today)
-            .Select(d => d.KindergartenId)
-            .ToListAsync();
-
-        var allKindergartenIds = await db.Kindergartens
-            .OrderBy(k => k.Time)
-            .ThenBy(k => k.Name)
-            .Select(k => k.Id)
-            .ToListAsync();
-
-        var missingIds = allKindergartenIds.Except(existingKindergartenIdsToday).ToList();
-        if (missingIds.Count > 0)
-        {
-            foreach (var kId in missingIds)
-            {
-                db.DeliveryAssignments.Add(new DeliveryAssignment
-                {
-                    KindergartenId = kId,
-                    DriverId = null,
-                    DeliveryDate = today,
-                    SequenceOrder = 0,
-                    IsDelivered = false,
-                    DeliveredAt = null
-                });
-            }
-
-            await db.SaveChangesAsync();
-        }
+        // Note: Daily DeliveryAssignments are no longer auto-seeded on startup.
+        // Daily delivery lists are created explicitly via PDF import.
     }
 
     private static Kindergarten CreateKg(

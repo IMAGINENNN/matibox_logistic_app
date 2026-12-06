@@ -33,6 +33,9 @@ namespace Backend.Migrations
                     b.Property<string>("Car")
                         .HasColumnType("text");
 
+                    b.Property<string>("Color")
+                        .HasColumnType("text");
+
                     b.Property<string>("ConcurrencyStamp")
                         .IsConcurrencyToken()
                         .HasColumnType("text");
@@ -47,6 +50,18 @@ namespace Backend.Migrations
 
                     b.Property<bool>("EmailConfirmed")
                         .HasColumnType("boolean");
+
+                    b.Property<bool>("IsOnline")
+                        .HasColumnType("boolean");
+
+                    b.Property<double?>("LastLatitude")
+                        .HasColumnType("double precision");
+
+                    b.Property<double?>("LastLongitude")
+                        .HasColumnType("double precision");
+
+                    b.Property<DateTime?>("LocationUpdatedAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<bool>("LockoutEnabled")
                         .HasColumnType("boolean");
@@ -97,6 +112,141 @@ namespace Backend.Migrations
                     b.ToTable("AspNetUsers", (string)null);
                 });
 
+            modelBuilder.Entity("Backend.Models.Car", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("DriverId")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
+
+                    b.Property<string>("NumberPlate")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DriverId");
+
+                    b.ToTable("Cars");
+                });
+
+            modelBuilder.Entity("Backend.Models.CarAssignment", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("AssignedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("CarId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("DriverId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DriverId");
+
+                    b.HasIndex("CarId", "DriverId")
+                        .IsUnique();
+
+                    b.ToTable("CarAssignments", (string)null);
+                });
+
+            modelBuilder.Entity("Backend.Models.DailyImportBatch", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("CreatedKindergartensCount")
+                        .HasColumnType("integer");
+
+                    b.Property<DateOnly>("DeliveryDate")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly?>("DetectedPdfDate")
+                        .HasColumnType("date");
+
+                    b.Property<DateTime>("ImportedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ImportedByUserId")
+                        .HasColumnType("text");
+
+                    b.Property<int>("MatchedKindergartensCount")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("SourceFileName")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<int>("TotalRows")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DeliveryDate");
+
+                    b.HasIndex("ImportedByUserId");
+
+                    b.ToTable("DailyImportBatches", (string)null);
+                });
+
+            modelBuilder.Entity("Backend.Models.DailyRouteAssignment", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("AssignedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateOnly>("DeliveryDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("DriverId")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int>("RouteId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DriverId");
+
+                    b.HasIndex("RouteId");
+
+                    b.HasIndex("DeliveryDate", "DriverId")
+                        .IsUnique();
+
+                    b.HasIndex("DeliveryDate", "RouteId")
+                        .IsUnique();
+
+                    b.ToTable("DailyRouteAssignments", (string)null);
+                });
+
             modelBuilder.Entity("Backend.Models.DeliveryAssignment", b =>
                 {
                     b.Property<int>("Id")
@@ -111,6 +261,10 @@ namespace Backend.Migrations
                     b.Property<DateOnly>("DeliveryDate")
                         .HasColumnType("date");
 
+                    b.Property<string>("DeliveryTime")
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
                     b.Property<string>("DriverId")
                         .HasColumnType("text");
 
@@ -123,7 +277,12 @@ namespace Backend.Migrations
                     b.Property<int>("SequenceOrder")
                         .HasColumnType("integer");
 
+                    b.Property<int?>("Total")
+                        .HasColumnType("integer");
+
                     b.HasKey("Id");
+
+                    b.HasIndex("DeliveryDate");
 
                     b.HasIndex("DriverId");
 
@@ -131,6 +290,38 @@ namespace Backend.Migrations
                         .IsUnique();
 
                     b.ToTable("DeliveryAssignments");
+                });
+
+            modelBuilder.Entity("Backend.Models.DeliveryRoute", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
+
+                    b.Property<string>("NormalizedName")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("NormalizedName")
+                        .IsUnique();
+
+                    b.ToTable("DeliveryRoutes", (string)null);
                 });
 
             modelBuilder.Entity("Backend.Models.Kindergarten", b =>
@@ -143,29 +334,32 @@ namespace Backend.Migrations
 
                     b.Property<string>("Address")
                         .IsRequired()
-                        .HasMaxLength(250)
-                        .HasColumnType("character varying(250)");
+                        .HasMaxLength(350)
+                        .HasColumnType("character varying(350)");
 
                     b.Property<string>("Contact")
                         .IsRequired()
-                        .HasMaxLength(50)
-                        .HasColumnType("character varying(50)");
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
 
                     b.Property<string>("GoogleMapsUrl")
                         .IsRequired()
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
 
-                    b.Property<double>("Latitude")
+                    b.Property<double?>("Latitude")
                         .HasColumnType("double precision");
 
-                    b.Property<double>("Longitude")
+                    b.Property<double?>("Longitude")
                         .HasColumnType("double precision");
 
                     b.Property<string>("Name")
                         .IsRequired()
-                        .HasMaxLength(150)
-                        .HasColumnType("character varying(150)");
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<int?>("RouteId")
+                        .HasColumnType("integer");
 
                     b.Property<string>("Time")
                         .IsRequired()
@@ -176,6 +370,8 @@ namespace Backend.Migrations
                         .HasColumnType("integer");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("RouteId");
 
                     b.ToTable("Kindergartens");
                 });
@@ -312,6 +508,64 @@ namespace Backend.Migrations
                     b.ToTable("AspNetUserTokens", (string)null);
                 });
 
+            modelBuilder.Entity("Backend.Models.Car", b =>
+                {
+                    b.HasOne("Backend.Models.ApplicationUser", "Driver")
+                        .WithMany("Cars")
+                        .HasForeignKey("DriverId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("Driver");
+                });
+
+            modelBuilder.Entity("Backend.Models.CarAssignment", b =>
+                {
+                    b.HasOne("Backend.Models.Car", "Car")
+                        .WithMany("CarAssignments")
+                        .HasForeignKey("CarId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Backend.Models.ApplicationUser", "Driver")
+                        .WithMany("CarAssignments")
+                        .HasForeignKey("DriverId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Car");
+
+                    b.Navigation("Driver");
+                });
+
+            modelBuilder.Entity("Backend.Models.DailyImportBatch", b =>
+                {
+                    b.HasOne("Backend.Models.ApplicationUser", "ImportedByUser")
+                        .WithMany()
+                        .HasForeignKey("ImportedByUserId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("ImportedByUser");
+                });
+
+            modelBuilder.Entity("Backend.Models.DailyRouteAssignment", b =>
+                {
+                    b.HasOne("Backend.Models.ApplicationUser", "Driver")
+                        .WithMany("DailyRouteAssignments")
+                        .HasForeignKey("DriverId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Backend.Models.DeliveryRoute", "Route")
+                        .WithMany("DailyAssignments")
+                        .HasForeignKey("RouteId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Driver");
+
+                    b.Navigation("Route");
+                });
+
             modelBuilder.Entity("Backend.Models.DeliveryAssignment", b =>
                 {
                     b.HasOne("Backend.Models.ApplicationUser", "Driver")
@@ -328,6 +582,16 @@ namespace Backend.Migrations
                     b.Navigation("Driver");
 
                     b.Navigation("Kindergarten");
+                });
+
+            modelBuilder.Entity("Backend.Models.Kindergarten", b =>
+                {
+                    b.HasOne("Backend.Models.DeliveryRoute", "Route")
+                        .WithMany("Kindergartens")
+                        .HasForeignKey("RouteId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("Route");
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<string>", b =>
@@ -383,7 +647,25 @@ namespace Backend.Migrations
 
             modelBuilder.Entity("Backend.Models.ApplicationUser", b =>
                 {
+                    b.Navigation("CarAssignments");
+
+                    b.Navigation("Cars");
+
+                    b.Navigation("DailyRouteAssignments");
+
                     b.Navigation("DeliveryAssignments");
+                });
+
+            modelBuilder.Entity("Backend.Models.Car", b =>
+                {
+                    b.Navigation("CarAssignments");
+                });
+
+            modelBuilder.Entity("Backend.Models.DeliveryRoute", b =>
+                {
+                    b.Navigation("DailyAssignments");
+
+                    b.Navigation("Kindergartens");
                 });
 
             modelBuilder.Entity("Backend.Models.Kindergarten", b =>

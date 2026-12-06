@@ -105,9 +105,11 @@ app.UseAuthorization();
 app.MapControllers();
 app.MapHub<LogisticsHub>("/hubs/logistics");
 
-// 6. Auto-migrate & Seed Database on Startup
-using (var scope = app.Services.CreateScope())
+// 6. Auto-migrate & Seed Database on Startup (can be disabled in automated tests)
+var autoMigrateAndSeed = builder.Configuration.GetValue("Database:AutoMigrateAndSeed", true);
+if (autoMigrateAndSeed)
 {
+    using var scope = app.Services.CreateScope();
     var logger = scope.ServiceProvider.GetRequiredService<ILogger<Program>>();
     try
     {
@@ -126,3 +128,5 @@ if (args.Contains("--seed-only"))
 }
 
 app.Run();
+
+public partial class Program;
